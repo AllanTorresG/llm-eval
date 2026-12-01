@@ -2,6 +2,7 @@ import { lstat, rm, unlink } from "node:fs/promises";
 import path from "node:path";
 import { removeExcludeBlock, resolveExcludePath, resolveGitRoot } from "../lib/git.ts";
 import { readManifest } from "../lib/manifest.ts";
+import { pruneEmptyClaudeDirs } from "../lib/renderer.ts";
 import { HARNESS_DIR, MANIFEST_REL_PATH } from "../lib/types.ts";
 
 export interface UninstallOptions {
@@ -37,6 +38,8 @@ export async function runUninstall(options: UninstallOptions): Promise<Uninstall
       }
     }
   }
+
+  await pruneEmptyClaudeDirs(repoRoot);
 
   if (options.purge) {
     const harnessAbs = path.join(repoRoot, HARNESS_DIR);

@@ -2,7 +2,7 @@
 
 The core pieces an agent needs to work in a bound repository:
 
-- **Plane MCP & project:** A repo-owned Plane project for tracking scope, decisions, and progress.
+- **Linear MCP & teams:** The Linear teams (and optional project) that track scope, decisions, and progress for the repo.
 - **`.harness/` directory:** Local project context and documentation, including:
   - **Feature map:** User-facing features, business rules, and verification evidence.
   - **Graphify:** Deterministic code knowledge graph.

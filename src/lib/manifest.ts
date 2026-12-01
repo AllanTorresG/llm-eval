@@ -1,4 +1,4 @@
-import { lstat, mkdir, readlink } from "node:fs/promises";
+import { stat as fsStat, lstat, mkdir, readlink } from "node:fs/promises";
 import path from "node:path";
 import {
   type HarnessManifest,
@@ -75,7 +75,8 @@ export async function inspectManagedDrift(
         drifted.push(`${entry.path} (symlink target "${actualTarget}" !== "${entry.target}")`);
       }
       const resolvedTarget = path.resolve(path.dirname(absPath), actualTarget);
-      if (!(await Bun.file(resolvedTarget).exists())) {
+      // stat (not Bun.file) so directory targets, like skill folders, count as present
+      if (!(await fsStat(resolvedTarget).catch(() => null))) {
         brokenSymlinks.push(`${entry.path} -> ${actualTarget}`);
       }
       continue;

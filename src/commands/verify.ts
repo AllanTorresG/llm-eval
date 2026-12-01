@@ -55,6 +55,9 @@ export async function runVerify(targetDir: string): Promise<VerifyResult> {
   if (!manifest.existingRtkTracked) rootPathsToIgnore.push("RTK.md");
   const claudeEntry = manifest.entries.find((e) => e.path === "CLAUDE.local.md");
   if (claudeEntry) rootPathsToIgnore.push("CLAUDE.local.md");
+  for (const entry of manifest.entries) {
+    if (entry.path.startsWith(".claude/")) rootPathsToIgnore.push(entry.path);
+  }
 
   const notIgnored: string[] = [];
   for (const rel of rootPathsToIgnore) {

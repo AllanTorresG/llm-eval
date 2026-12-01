@@ -1,11 +1,14 @@
-import { lstat, mkdir, readdir, symlink, unlink } from "node:fs/promises";
+import { lstat, mkdir, readdir, readlink, rmdir, symlink, unlink } from "node:fs/promises";
 import path from "node:path";
+import { isTracked } from "./git.ts";
 import { createFileEntry, createSymlinkEntry } from "./manifest.ts";
 import { getHarnessToolRoot, toPosixPath } from "./paths.ts";
-import type { ManifestEntry, ProjectConfig } from "./types.ts";
+import { CLAUDE_SKILLS_REL_DIR, type ManifestEntry, type ProjectConfig } from "./types.ts";
 
 export interface SkillDescriptor {
   name: string;
+  /** Directory name of the skill under the harness `skills/` folder. */
+  dirName: string;
   description: string;
   relSourcePath: string;
   content: string;
@@ -17,6 +20,8 @@ export interface RenderOptions {
   existingAgentsTracked: boolean;
   existingRtkTracked: boolean;
   existingClaudeLocalTracked: boolean;
+  /** `.claude/skills/<skill>` link paths that are safe to (re)create; see planClaudeSkillLinks. */
+  claudeSkillLinks: string[];
 }
 
 export interface RenderOutput {
@@ -81,6 +86,7 @@ export async function loadGenericSkills(): Promise<SkillDescriptor[]> {
     const meta = parseSkillFrontmatter(content, dirName);
     skills.push({
       name: meta.name,
+      dirName,
       description: meta.description,
       relSourcePath: toPosixPath(path.join(dirName, "SKILL.md")),
       content,
@@ -89,23 +95,22 @@ export async function loadGenericSkills(): Promise<SkillDescriptor[]> {
   return skills;
 }
 
-function formatPlaneSection(config: ProjectConfig): { inline: string; block: string } {
-  const { workspace, projectSlug, projectId } = config.plane;
+function formatLinearSection(config: ProjectConfig): { inline: string; block: string } {
+  const { teams, project } = config.linear;
   const parts: string[] = [];
-  if (workspace) parts.push(`workspace \`${workspace}\``);
-  if (projectSlug) parts.push(`project \`${projectSlug}\``);
-  if (projectId) parts.push(`id \`${projectId}\``);
+  if (teams.length > 0) parts.push(`teams ${teams.map((t) => `\`${t}\``).join(", ")}`);
+  if (project) parts.push(`project \`${project}\``);
 
   if (parts.length === 0) {
     return {
       inline: "",
       block:
-        "- **Plane project:** Not configured yet. Set `plane.workspace` / `plane.projectSlug` in `.harness/config.json` and run `harness refresh`.",
+        "- **Linear:** Not configured yet. Set `linear.teams` (and optionally `linear.project`) in `.harness/config.json` and run `harness refresh`.",
     };
   }
   return {
     inline: ` (${parts.join(", ")})`,
-    block: `- **Plane project:** ${parts.join(" · ")}`,
+    block: `- **Linear:** ${parts.join(" · ")}`,
   };
 }
 
@@ -177,7 +182,7 @@ export async function renderAgentsContent(
 ): Promise<string> {
   const templatePath = path.join(getHarnessToolRoot(), "templates", "AGENTS.template.md");
   const template = await Bun.file(templatePath).text();
-  const plane = formatPlaneSection(config);
+  const linear = formatLinearSection(config);
 
   const languagesSection =
     config.languages.length > 0
@@ -186,8 +191,8 @@ export async function renderAgentsContent(
 
   const replacements: Record<string, string> = {
     "{{PROJECT_NAME}}": config.projectName,
-    "{{PLANE_INLINE}}": plane.inline,
-    "{{PLANE_SECTION}}": plane.block,
+    "{{LINEAR_INLINE}}": linear.inline,
+    "{{LINEAR_SECTION}}": linear.block,
     "{{LANGUAGES_SECTION}}": languagesSection,
     "{{COMMANDS_SECTION}}": formatCommandsSection(config),
     "{{VERIFICATION_SECTION}}": formatVerificationSection(config),
@@ -229,6 +234,39 @@ async function writeManagedSymlink(
   return createSymlinkEntry(relPath, "managed", target);
 }
 
+function claudeSkillLinkTarget(dirName: string): string {
+  return `../../.harness/skills/${dirName}`;
+}
+
+/**
+ * Returns the `.claude/skills/<skill>` paths the harness may own. A path is skipped when
+ * the repo tracks it in Git or something other than the harness's own symlink sits there,
+ * so team-owned skills are never touched. Call before writing the exclude block.
+ */
+export async function planClaudeSkillLinks(repoRoot: string): Promise<string[]> {
+  const skills = await loadGenericSkills();
+  const links: string[] = [];
+  for (const skill of skills) {
+    const relPath = `${CLAUDE_SKILLS_REL_DIR}/${skill.dirName}`;
+    if (await isTracked(repoRoot, relPath)) continue;
+    const absPath = path.join(repoRoot, relPath);
+    const existing = await lstat(absPath).catch(() => null);
+    if (existing) {
+      if (!existing.isSymbolicLink()) continue;
+      if ((await readlink(absPath)) !== claudeSkillLinkTarget(skill.dirName)) continue;
+    }
+    links.push(relPath);
+  }
+  return links;
+}
+
+/** Removes `.claude/skills` and `.claude` if they are left empty; never removes content. */
+export async function pruneEmptyClaudeDirs(repoRoot: string): Promise<void> {
+  for (const rel of [CLAUDE_SKILLS_REL_DIR, ".claude"]) {
+    await rmdir(path.join(repoRoot, rel)).catch(() => undefined);
+  }
+}
+
 export async function renderManagedArtifacts(options: RenderOptions): Promise<RenderOutput> {
   const {
     repoRoot,
@@ -236,6 +274,7 @@ export async function renderManagedArtifacts(options: RenderOptions): Promise<Re
     existingAgentsTracked,
     existingRtkTracked,
     existingClaudeLocalTracked,
+    claudeSkillLinks,
   } = options;
   const toolRoot = getHarnessToolRoot();
 
@@ -276,6 +315,17 @@ export async function renderManagedArtifacts(options: RenderOptions): Promise<Re
   for (const skill of skills) {
     const relPath = toPosixPath(path.join(".harness", "skills", skill.relSourcePath));
     managedEntries.push(await writeManagedFile(repoRoot, relPath, skill.content));
+  }
+
+  // 6. Expose skills to Claude Code: .claude/skills/<skill> -> ../../.harness/skills/<skill>
+  const allowedLinks = new Set(claudeSkillLinks);
+  for (const skill of skills) {
+    const relPath = `${CLAUDE_SKILLS_REL_DIR}/${skill.dirName}`;
+    if (!allowedLinks.has(relPath)) continue;
+    await mkdir(path.join(repoRoot, CLAUDE_SKILLS_REL_DIR), { recursive: true });
+    managedEntries.push(
+      await writeManagedSymlink(repoRoot, relPath, claudeSkillLinkTarget(skill.dirName)),
+    );
   }
 
   return {

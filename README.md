@@ -9,9 +9,9 @@ AI coding agents are inherently non-deterministic and tend to replicate existing
 ## Core Principles
 
 - **Checks over prose (Inverted Pyramid):** Accepted conventions are encoded as deterministic static checks (linters, types, tests) and runtime verification (screenshots, videos, and execution evidence) rather than relying on markdown rules alone.
-- **Explicit sources of truth:** Every concern has one authoritative home—Plane MCP for scope, progress, and decisions; project documentation for contracts; code as audited truth; deterministic checks for enforced conventions; and generated memory files (`AGENTS.md`) strictly as session entry points.
+- **Explicit sources of truth:** Every concern has one authoritative home—Linear MCP for scope, progress, and decisions; project documentation for contracts; code as audited truth; deterministic checks for enforced conventions; and generated memory files (`AGENTS.md`) strictly as session entry points.
 - **Invisible installation:** The harness installs into target repositories under `.harness/` (alongside `AGENTS.md`, `RTK.md`, and `CLAUDE.local.md`) and excludes itself via `.git/info/exclude`, never modifying or polluting tracked Git history.
-- **Business + code context:** Combines a human-guided **Feature Map** (business behavior and verification criteria) with **Graphify** (deterministic code knowledge graph) and a small set of lean skills covering pre-work, in-work (TDD, Plane traceability, evidence), and post-work session audits.
+- **Business + code context:** Combines a human-guided **Feature Map** (business behavior and verification criteria) with **Graphify** (deterministic code knowledge graph) and a small set of lean skills covering pre-work, in-work (TDD, Linear traceability, evidence), and post-work session audits.
 
 ## Usage
 

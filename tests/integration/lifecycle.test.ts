@@ -149,7 +149,7 @@ describe("harness end-to-end lifecycle", () => {
 
       const doc1 = await runDoctor(repo);
       expect(doc1.ok).toBe(true);
-      expect(doc1.checks.find((c) => c.id === "inventory.plane")?.status).toBe("warn");
+      expect(doc1.checks.find((c) => c.id === "inventory.linear")?.status).toBe("warn");
       expect(doc1.checks.find((c) => c.id === "inventory.feature_map")?.status).toBe("warn");
       expect(doc1.checks.find((c) => c.id === "inventory.skills")?.status).toBe("ok");
 
@@ -161,10 +161,10 @@ describe("harness end-to-end lifecycle", () => {
         expect(await getGitStatusPorcelain(repo)).toEqual([]);
       }
 
-      // Configure Plane + add a feature file -> warnings clear
+      // Configure Linear + add a feature file -> warnings clear
       const configPath = path.join(repo, CONFIG_REL_PATH);
       const cfg = await Bun.file(configPath).json();
-      cfg.plane = { workspace: "acme", projectSlug: "TEMP" };
+      cfg.linear = { teams: ["ACME"], project: "TEMP" };
       await Bun.write(configPath, `${JSON.stringify(cfg, null, 2)}\n`);
       await Bun.write(path.join(repo, ".harness/features/calculator.md"), "# Calculator\n");
 
@@ -175,7 +175,7 @@ describe("harness end-to-end lifecycle", () => {
 
       const doc2 = await runDoctor(repo);
       expect(doc2.ok).toBe(true);
-      expect(doc2.checks.find((c) => c.id === "inventory.plane")?.status).toBe("ok");
+      expect(doc2.checks.find((c) => c.id === "inventory.linear")?.status).toBe("ok");
       expect(doc2.checks.find((c) => c.id === "inventory.feature_map")?.status).toBe("ok");
       if (hasGraphify) {
         expect(doc2.checks.find((c) => c.id === "inventory.graphify")?.status).toBe("warn");

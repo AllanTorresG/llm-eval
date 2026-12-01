@@ -32,5 +32,5 @@ Post-work is a **session audit**, not work validation. Run it **only** when the 
    - Run the repo's configured deterministic checks from `.harness/config.json` to verify green status.
 
 5. **Close cleanly**
-   - Record any accepted convention decision in project documentation (for residual semantic limits only) and link in Plane if tracked.
+   - Record any accepted convention decision in project documentation (for residual semantic limits only) and link it from the Linear issue if tracked.
    - Propose a separate, small commit for the guardrail change and commit only with human approval.

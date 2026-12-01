@@ -32,15 +32,20 @@ export async function runDoctor(targetDir: string): Promise<DoctorResult> {
 
   const config = assertProjectConfig(await Bun.file(configAbs).json());
 
-  // 2. Plane MCP project configuration
-  const hasPlane = Boolean(config.plane.projectSlug || config.plane.projectId);
+  // 2. Linear MCP tracker configuration
+  const { teams, project } = config.linear;
+  const hasLinear = teams.length > 0 || Boolean(project);
+  const linearParts = [
+    teams.length > 0 ? `teams ${teams.join(", ")}` : null,
+    project ? `project ${project}` : null,
+  ].filter(Boolean);
   checks.push({
-    id: "inventory.plane",
-    label: "Plane project",
-    status: hasPlane ? "ok" : "warn",
-    detail: hasPlane
-      ? `Configured (${[config.plane.workspace, config.plane.projectSlug ?? config.plane.projectId].filter(Boolean).join("/")}).`
-      : "Plane project not configured in .harness/config.json (set plane.workspace & plane.projectSlug).",
+    id: "inventory.linear",
+    label: "Linear tracker",
+    status: hasLinear ? "ok" : "warn",
+    detail: hasLinear
+      ? `Configured (${linearParts.join("; ")}).`
+      : "Linear not configured in .harness/config.json (set linear.teams and/or linear.project).",
   });
 
   // 3. Inverted Pyramid base: deterministic checks (tool- and language-agnostic)

@@ -39,10 +39,9 @@ export function buildDefaultConfig(
     schemaVersion: 1,
     projectName: existing?.projectName ?? scan.projectName,
     languages: existing?.languages ?? [],
-    plane: {
-      workspace: existing?.plane.workspace,
-      projectSlug: existing?.plane.projectSlug,
-      projectId: existing?.plane.projectId,
+    linear: {
+      teams: existing?.linear.teams ? [...existing.linear.teams] : [],
+      project: existing?.linear.project,
     },
     commands: existing?.commands ? { ...existing.commands } : {},
     verification: {
@@ -96,8 +95,12 @@ export async function runOnboardingInterview(
     );
     const languages = languagesRaw ? parseCommaList(languagesRaw) : [];
 
-    const planeWorkspace = await ask("Plane workspace slug (optional)", defaults.plane.workspace);
-    const planeProjectSlug = await ask("Plane project slug (optional)", defaults.plane.projectSlug);
+    const linearTeamsRaw = await ask(
+      "Linear team keys (comma-separated, e.g. WFM2, PAY; optional)",
+      defaults.linear.teams.join(", ") || undefined,
+    );
+    const linearTeams = linearTeamsRaw ? parseCommaList(linearTeamsRaw) : [];
+    const linearProject = await ask("Linear project (optional)", defaults.linear.project);
 
     const defaultCommandsPreview = Object.entries(defaults.commands)
       .map(([k, v]) => `${k}=${v}`)
@@ -136,10 +139,9 @@ export async function runOnboardingInterview(
       schemaVersion: 1,
       projectName,
       languages,
-      plane: {
-        workspace: planeWorkspace,
-        projectSlug: planeProjectSlug,
-        projectId: defaults.plane.projectId,
+      linear: {
+        teams: linearTeams,
+        project: linearProject,
       },
       commands,
       verification: {

@@ -28,7 +28,7 @@ describe("generic docs, skills, and AGENTS.md renderer", () => {
       schemaVersion: 1,
       projectName: "sample-project",
       languages: ["TypeScript", "SQL"],
-      plane: { workspace: "acme", projectSlug: "SAMPLE" },
+      linear: { teams: ["ACME"], project: "SAMPLE" },
       commands: {
         lint: "make lint",
         "test:unit": "make test",
@@ -51,7 +51,7 @@ describe("generic docs, skills, and AGENTS.md renderer", () => {
     expect(renderedA).toContain("TypeScript, SQL");
     expect(renderedA).toContain("custom:check");
     expect(renderedA).toContain("make smoke");
-    expect(renderedA).toContain("acme");
+    expect(renderedA).toContain("teams `ACME`");
     expect(renderedA).toContain("SAMPLE");
     expect(renderedA).toContain("Widget");
     expect(renderedA).toContain("Shell Discipline (RTK)");

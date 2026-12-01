@@ -25,10 +25,12 @@ export interface HarnessManifest {
   entries: ManifestEntry[];
 }
 
-export interface PlaneConfig {
-  workspace?: string;
-  projectSlug?: string;
-  projectId?: string;
+/** Linear (official MCP) is the ticket tracker that owns scope, decisions, and status. */
+export interface LinearConfig {
+  /** Linear team keys whose issues touch this repo (e.g. `WFM2`, `PAY`). */
+  teams: string[];
+  /** Optional Linear project name or ID that owns this repo's work. */
+  project?: string;
 }
 
 /**
@@ -46,7 +48,7 @@ export interface ProjectConfig {
   projectName: string;
   /** Languages or stacks declared for the repo (curated by human or harness-onboard). */
   languages: string[];
-  plane: PlaneConfig;
+  linear: LinearConfig;
   /** Open-ended map of named repository commands (checks, tests, build, dev, etc.). */
   commands: Record<string, string>;
   verification: VerificationConfig;
@@ -112,6 +114,9 @@ export const GRAPHIFY_OUT_REL_DIR = ".harness/graphify-out";
 export const GRAPHIFY_GRAPH_REL_PATH = ".harness/graphify-out/graph.json";
 export const FEATURES_INDEX_REL_PATH = ".harness/features/INDEX.md";
 
+/** Claude Code skill discovery dir; harness skills are linked here as managed symlinks. */
+export const CLAUDE_SKILLS_REL_DIR = ".claude/skills";
+
 export const EXCLUDE_MARKER_START = "# >>> llm-harness >>>";
 export const EXCLUDE_MARKER_END = "# <<< llm-harness <<<";
 
@@ -138,11 +143,19 @@ export function assertProjectConfig(value: unknown): ProjectConfig {
   if (typeof value.projectName !== "string" || value.projectName.trim() === "") {
     throw new Error("Invalid .harness/config.json: projectName must be a non-empty string");
   }
-  if (!isRecord(value.plane) || !isRecord(value.commands) || !isRecord(value.verification)) {
-    throw new Error(
-      "Invalid .harness/config.json: plane, commands, and verification must be objects",
-    );
+  if (!isRecord(value.commands) || !isRecord(value.verification)) {
+    throw new Error("Invalid .harness/config.json: commands and verification must be objects");
   }
+  // `linear` is optional (older configs may still carry a legacy `plane` key, which is ignored).
+  if (value.linear !== undefined && !isRecord(value.linear)) {
+    throw new Error("Invalid .harness/config.json: linear must be an object");
+  }
+  const linearRaw: Record<string, unknown> = isRecord(value.linear) ? value.linear : {};
+  const linearTeams = Array.isArray(linearRaw.teams)
+    ? linearRaw.teams.filter(
+        (item): item is string => typeof item === "string" && item.trim().length > 0,
+      )
+    : [];
   if (!isRecord(value.glossary)) {
     throw new Error("Invalid .harness/config.json: glossary must be an object");
   }
@@ -176,11 +189,12 @@ export function assertProjectConfig(value: unknown): ProjectConfig {
     schemaVersion: 1,
     projectName: value.projectName,
     languages,
-    plane: {
-      workspace: typeof value.plane.workspace === "string" ? value.plane.workspace : undefined,
-      projectSlug:
-        typeof value.plane.projectSlug === "string" ? value.plane.projectSlug : undefined,
-      projectId: typeof value.plane.projectId === "string" ? value.plane.projectId : undefined,
+    linear: {
+      teams: linearTeams,
+      project:
+        typeof linearRaw.project === "string" && linearRaw.project.trim().length > 0
+          ? linearRaw.project
+          : undefined,
     },
     commands,
     verification: {

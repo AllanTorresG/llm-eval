@@ -10,7 +10,7 @@ This file routes coding agents (`Claude Code`, `pi`, `opencode`) to the local ha
 
 | Concern | Authoritative Source |
 | --- | --- |
-| Scope, priorities, decisions, status, proof | **Plane (official MCP)**{{PLANE_INLINE}} |
+| Scope, priorities, decisions, status, proof | **Linear (official MCP)**{{LINEAR_INLINE}} |
 | Business behavior & verification criteria | **Feature Map** (`.harness/features/INDEX.md`) |
 | Code structure & impact analysis | **Graphify** (`.harness/graphify-out/graph.json`) |
 | Engineering contracts & conventions | **Project documentation** + **deterministic checks** |
@@ -19,7 +19,7 @@ This file routes coding agents (`Claude Code`, `pi`, `opencode`) to the local ha
 
 ## Project Configuration
 
-{{PLANE_SECTION}}
+{{LINEAR_SECTION}}
 {{LANGUAGES_SECTION}}
 - **Local config & structural scan:** `.harness/config.json` (curated), `.harness/scan.json` (raw repo files, dirs, dot-directories, and extension counts)
 
@@ -55,7 +55,7 @@ Query `.harness/graphify-out/graph.json` with the `graphify` CLI instead of grep
 1. **Pre-work first:** Confirm `.harness/features/` and `.harness/graphify-out/graph.json` are fresh before editing code.
 2. **Checks over prose (Inverted Pyramid):** If a convention is violated repeatedly, encode it as a linter/type/test check with a prescriptive error message and remove existing bad copies—do not just add prose rules.
 3. **TDD:** Write or update failing tests first so API design and business rules surface early.
-4. **Evidence before Plane status changes:** Capture runtime/visual proof under `.harness/evidence/<slug>/` and comment on the Plane ticket before moving status.
-5. **Human-approved commits only:** Propose small, reversible commits and wait for explicit approval. Never stage or commit `.harness/`, `AGENTS.md`, `RTK.md`, or `CLAUDE.local.md`.
+4. **Evidence before Linear status changes:** Capture runtime/visual proof under `.harness/evidence/<slug>/` and comment on the Linear issue before moving status.
+5. **Human-approved commits only:** Propose small, reversible commits and wait for explicit approval. Never stage or commit `.harness/`, `AGENTS.md`, `RTK.md`, `CLAUDE.local.md`, or the `.claude/skills/harness-*` links.
 
 {{RTK_CONTENT}}

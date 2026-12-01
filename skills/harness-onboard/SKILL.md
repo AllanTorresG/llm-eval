@@ -1,6 +1,6 @@
 ---
 name: harness-onboard
-description: Complete initial project onboarding after installing the harness—populate glossary, Plane config, initial Feature Map, and verify Graphify and deterministic checks.
+description: Complete initial project onboarding after installing the harness—populate glossary, Linear config, initial Feature Map, and verify Graphify and deterministic checks.
 ---
 
 # Harness Onboard (Initial Setup)
@@ -13,9 +13,9 @@ Use this skill once after running `harness install` on a repository, or whenever
    - Read `.harness/config.json`, `.harness/scan.json`, `.harness/features/INDEX.md`, and `.harness/graphify-meta.json`.
    - Confirm invisibility by checking `git status` shows no `.harness/`, `AGENTS.md` (unless pre-tracked), `RTK.md`, or `CLAUDE.local.md`.
 
-2. **Verify Plane MCP connectivity**
-   - Check whether `plane.workspace` / `plane.projectSlug` / `plane.projectId` are set in `.harness/config.json`.
-   - If missing, ask the human which Plane project owns this repository, verify access via the official Plane MCP, and record the identifiers in `.harness/config.json`.
+2. **Verify Linear MCP connectivity**
+   - Check whether `linear.teams` (team keys) and optionally `linear.project` are set in `.harness/config.json`.
+   - If missing, ask the human which Linear teams (and project, if any) own work in this repository—recent commit/branch prefixes like `WFM2-123` are a good hint—verify access via the official Linear MCP (`list_teams`, `get_team`), and record the team keys in `.harness/config.json`.
 
 3. **Build the shared domain glossary**
    - Ask the human for 5–15 key business/domain terms whose meanings must stay consistent across code, tests, and tickets.
