@@ -15,7 +15,7 @@ Follow this exact sequence for features, bug fixes, and refactors to minimize va
 
 2. **Cross-reference business and code context**
    - Read the matching `.harness/features/<slug>.md` entry to confirm business rules and verification criteria.
-   - Query `.harness/graphify-out/graph.json` (`graphify query`, `graphify explain`, `graphify affected`) to trace impacted modules before editing files.
+   - Query `.harness/graphify-out/graph.json` via the CLI (`graphify query "<q>" --graph .harness/graphify-out/graph.json --budget 1500`, `graphify explain "<node>" --graph ...`, `graphify affected "<node>" --graph ...`) to trace impacted modules before editing files—never load raw `graph.json` with `cat`/`python`.
 
 3. **Align on *what* and *how***
    - Ask the human pointed, concrete questions about ambiguities, edge cases, API shape, or architectural trade-offs until both sides agree on **what** to build and **how**.

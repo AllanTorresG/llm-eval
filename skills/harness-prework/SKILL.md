@@ -10,16 +10,17 @@ Run this stage **before** modifying any production or test code. Assumes the har
 ## Steps
 
 1. **Check Graphify freshness**
-   - Read `.harness/graphify-meta.json` and compare `headCommit` against current `git rev-parse --short HEAD`.
-   - If `.harness/graphify-out/graph.json` is missing or behind recent code changes, refresh it deterministically:
+   - Read `.harness/graphify-meta.json` and compare `headCommit` against current `git rev-parse --short HEAD` (do **not** load `.harness/graphify-out/graph.json` raw via `cat` or `python`).
+   - If `.harness/graphify-out/graph.json` is missing or `headCommit` is behind recent code changes, refresh it deterministically:
      ```bash
      graphify extract . --code-only --out .harness
      ```
      (or run `harness refresh --graphify`).
 
 2. **Check Feature Map coverage**
-   - Open `.harness/features/INDEX.md` and locate the feature(s) touched by the upcoming task.
+   - Open `.harness/features/INDEX.md` and locate any related feature(s) touched by the upcoming task.
    - Confirm existing `.harness/features/<slug>.md` entries reflect current behavior and code anchors.
+   - Keep Pre-work lean: do **not** read production source files broadly during this gate. If you need light code orientation to ask sharper business questions, use targeted `graphify query "<question>" --graph .harness/graphify-out/graph.json --budget 1500` calls instead of `find`/`grep`; deep code inspection belongs to `harness-work`.
 
 3. **Handle new or changed business behavior first**
    - If the task introduces a **new feature** or changes business rules:

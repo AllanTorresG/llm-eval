@@ -41,6 +41,15 @@ Follow the stage-appropriate skill instead of improvising:
 
 {{SKILLS_SECTION}}
 
+## Code Context via Graphify
+
+Query `.harness/graphify-out/graph.json` with the `graphify` CLI instead of grepping broadly or loading the raw JSON file with `cat`/`python`:
+
+- `graphify query "<question>" --graph .harness/graphify-out/graph.json --budget 1500`
+- `graphify explain "<symbol-or-file>" --graph .harness/graphify-out/graph.json`
+- `graphify affected "<symbol-or-file>" --graph .harness/graphify-out/graph.json`
+- Refresh when stale: `graphify extract . --code-only --out .harness` (or `harness refresh --graphify`)
+
 ## Core Operating Rules
 
 1. **Pre-work first:** Confirm `.harness/features/` and `.harness/graphify-out/graph.json` are fresh before editing code.

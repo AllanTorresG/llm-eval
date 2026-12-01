@@ -46,8 +46,24 @@ export async function runGraphify(
   options: GraphifyRunOptions = {},
 ): Promise<GraphifyMeta> {
   const headCommit = await getHeadCommit(repoRoot);
+  const graphAbsPath = path.join(repoRoot, GRAPHIFY_GRAPH_REL_PATH);
 
   if (options.skip) {
+    const existingMeta = await readGraphifyMeta(repoRoot);
+    if (await Bun.file(graphAbsPath).exists()) {
+      if (existingMeta?.status === "ready") {
+        return existingMeta;
+      }
+      const recovered: GraphifyMeta = {
+        schemaVersion: 1,
+        status: "ready",
+        generatedAt: existingMeta?.generatedAt,
+        headCommit: existingMeta?.headCommit ?? headCommit,
+        graphPath: GRAPHIFY_GRAPH_REL_PATH,
+      };
+      await writeGraphifyMeta(repoRoot, recovered);
+      return recovered;
+    }
     const meta: GraphifyMeta = {
       schemaVersion: 1,
       status: "skipped",
@@ -86,7 +102,6 @@ export async function runGraphify(
     proc.exited,
   ]);
 
-  const graphAbsPath = path.join(repoRoot, GRAPHIFY_GRAPH_REL_PATH);
   const graphExists = await Bun.file(graphAbsPath).exists();
 
   if (exitCode !== 0 || !graphExists) {
