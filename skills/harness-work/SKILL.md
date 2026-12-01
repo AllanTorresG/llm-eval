@@ -24,15 +24,14 @@ Follow this exact sequence for features, bug fixes, and refactors to minimize va
 4. **Develop using TDD**
    - Write or update failing tests **first** so API design, invariants, and assumptions surface where changes are cheapest.
    - Implement the minimal, clean change that makes the tests pass, matching healthy codebase patterns.
-   - Run the deterministic checks from `.harness/config.json` (`lint`, `typecheck`, `test`).
+   - Run all relevant deterministic checks configured under `commands` in `.harness/config.json`.
 
 5. **Surface rule violations immediately**
    - Follow the same process every time. If a convention or rule gets broken (by existing code or during the session), inform the human explicitly so they can decide whether to convert it into a deterministic check during `harness-audit`.
 
 6. **Capture verification evidence**
    - Follow `.harness/docs/evidence-spec.md`.
-   - For UI changes, run the app and capture screenshots or video (e.g., via Playwright) proving the interaction works as expected.
-   - For API, CLI, or library changes, save passing test/command verification proof.
+   - Use the runtime verification commands/tools configured under `verification` in `.harness/config.json` to prove the behavior works (screenshots/videos for UI changes, command/response/test logs for API, CLI, or library changes).
    - Store evidence under `.harness/evidence/<slug>/`.
 
 7. **Record proof before Plane status changes**

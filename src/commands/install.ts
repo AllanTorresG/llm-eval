@@ -14,6 +14,7 @@ import {
   type HarnessManifest,
   type ManifestEntry,
   type ProjectConfig,
+  SCAN_REL_PATH,
   type VerifyResult,
   assertProjectConfig,
 } from "../lib/types.ts";
@@ -76,7 +77,12 @@ export async function runInstall(options: InstallOptions): Promise<InstallResult
     existingConfig = assertProjectConfig(await Bun.file(existingConfigAbs).json());
   }
 
-  const scan = await scanRepository(repoRoot);
+  const ignoreRootFiles = new Set<string>();
+  if (!existingAgentsTracked) ignoreRootFiles.add("AGENTS.md");
+  if (!existingRtkTracked) ignoreRootFiles.add("RTK.md");
+  if (!existingClaudeLocalTracked) ignoreRootFiles.add("CLAUDE.local.md");
+
+  const scan = await scanRepository(repoRoot, { ignoreRootFiles });
   const config = await runOnboardingInterview(scan, {
     nonInteractive: options.nonInteractive,
     configFilePath: options.configFilePath,
@@ -90,6 +96,10 @@ export async function runInstall(options: InstallOptions): Promise<InstallResult
   const configContent = `${JSON.stringify(config, null, 2)}\n`;
   await Bun.write(existingConfigAbs, configContent);
 
+  const scanAbs = path.join(repoRoot, SCAN_REL_PATH);
+  const scanContent = `${JSON.stringify(scan, null, 2)}\n`;
+  await Bun.write(scanAbs, scanContent);
+
   const featuresIndexAbs = path.join(repoRoot, FEATURES_INDEX_REL_PATH);
   let featuresIndexContent: string;
   if (await Bun.file(featuresIndexAbs).exists()) {
@@ -101,6 +111,7 @@ export async function runInstall(options: InstallOptions): Promise<InstallResult
 
   const ownedEntries: ManifestEntry[] = [
     createFileEntry(CONFIG_REL_PATH, "owned", configContent),
+    createFileEntry(SCAN_REL_PATH, "owned", scanContent),
     createFileEntry(FEATURES_INDEX_REL_PATH, "owned", featuresIndexContent),
   ];
 

@@ -9,21 +9,23 @@ Use this skill once after running `harness install` on a repository, or whenever
 
 ## Steps
 
-1. **Inspect current harness state**
-   - Read `.harness/config.json`, `.harness/features/INDEX.md`, and `.harness/graphify-meta.json`.
+1. **Inspect current harness state and raw scan facts**
+   - Read `.harness/config.json`, `.harness/scan.json`, `.harness/features/INDEX.md`, and `.harness/graphify-meta.json`.
    - Confirm invisibility by checking `git status` shows no `.harness/`, `AGENTS.md` (unless pre-tracked), `RTK.md`, or `CLAUDE.local.md`.
 
 2. **Verify Plane MCP connectivity**
-   - Check whether `plane.workspace` and `plane.projectSlug` are set in `.harness/config.json`.
+   - Check whether `plane.workspace` / `plane.projectSlug` / `plane.projectId` are set in `.harness/config.json`.
    - If missing, ask the human which Plane project owns this repository, verify access via the official Plane MCP, and record the identifiers in `.harness/config.json`.
 
 3. **Build the shared domain glossary**
    - Ask the human for 5–15 key business/domain terms whose meanings must stay consistent across code, tests, and tickets.
-   - Save them under `glossary` in `.harness/config.json` and run `harness refresh` so `AGENTS.md` embeds them cleanly.
+   - Save them under `glossary` in `.harness/config.json`.
 
-4. **Confirm the base of the Inverted Pyramid**
-   - Verify that `commands.lint`, `commands.typecheck`, `commands.test`, and `commands.dev` in `.harness/config.json` actually run and work.
-   - For repos with a UI, confirm `verification.tool` (e.g., Playwright) and `verification.baseUrl`. Flag missing static checks to the human.
+4. **Discover and confirm the repo's real toolchain (Inverted Pyramid base)**
+   - Do **not** assume any specific language, linter, compiler, test runner, or verification tool.
+   - Read `.harness/scan.json` (`rootFiles`, `rootDirs`, `dotFiles`, `extensions`, `rootMarkdownFiles`) and inspect the actual build files, task runners, CI pipelines, git hooks, and existing repo docs found there.
+   - Confirm with the human the repo's primary `languages`, the exact deterministic commands to record under `commands` (linting, formatting, typechecking, tests, builds, dev, etc.), and how runtime behavior is verified under `verification` (`commands`, `baseUrl`, `notes`) in `.harness/config.json`.
+   - Run `harness refresh` so `AGENTS.md` embeds the confirmed languages, commands, verification flow, and glossary cleanly. Flag missing static checks to the human.
 
 5. **Seed the Feature Map with the human**
    - Read `.harness/docs/feature-map-spec.md`.

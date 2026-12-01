@@ -25,35 +25,54 @@ export interface HarnessManifest {
   entries: ManifestEntry[];
 }
 
-export interface ProjectCommands {
-  lint?: string;
-  typecheck?: string;
-  test?: string;
-  dev?: string;
-  e2e?: string;
-}
-
 export interface PlaneConfig {
   workspace?: string;
   projectSlug?: string;
   projectId?: string;
 }
 
+/**
+ * Tool-agnostic runtime verification strategy (browser automation, API smoke
+ * checks, CLI golden tests, emulator scripts, etc.).
+ */
 export interface VerificationConfig {
-  tool?: string;
+  commands: string[];
   baseUrl?: string;
+  notes?: string;
 }
 
 export interface ProjectConfig {
   schemaVersion: 1;
   projectName: string;
-  ecosystem: string;
-  packageManager?: string;
+  /** Languages or stacks declared for the repo (curated by human or harness-onboard). */
+  languages: string[];
   plane: PlaneConfig;
-  commands: ProjectCommands;
+  /** Open-ended map of named repository commands (checks, tests, build, dev, etc.). */
+  commands: Record<string, string>;
   verification: VerificationConfig;
   glossary: Record<string, string>;
-  detectedInstructions: string[];
+}
+
+/**
+ * 100% tool- and language-agnostic structural inventory of a repository derived
+ * purely from Git and the filesystem (zero ecosystem tables or tool parsers).
+ */
+export interface ScanResult {
+  schemaVersion: 1;
+  scannedAt: string;
+  projectName: string;
+  /** Total tracked/unignored files observed in the repository. */
+  totalFiles: number;
+  /** Raw file extension histogram sorted by count descending. */
+  extensions: Array<{ ext: string; files: number }>;
+  /** Top-level files in the repository (excluding managed harness files). */
+  rootFiles: string[];
+  /** Top-level directories in the repository (excluding .git and .harness). */
+  rootDirs: string[];
+  /** Tracked/unignored files inside top-level dot-directories (CI, hooks, editor/agent dirs). */
+  dotFiles: string[];
+  /** Markdown files at repository root (project docs and any existing instructions). */
+  rootMarkdownFiles: string[];
 }
 
 export interface GraphifyMeta {
@@ -63,17 +82,6 @@ export interface GraphifyMeta {
   headCommit?: string;
   graphPath?: string;
   message?: string;
-}
-
-export interface ScanResult {
-  projectName: string;
-  ecosystem: string;
-  packageManager?: string;
-  commands: ProjectCommands;
-  linters: string[];
-  verificationTools: string[];
-  detectedInstructions: string[];
-  hasUi: boolean;
 }
 
 export type CheckSeverity = "ok" | "warn" | "fail";
@@ -98,6 +106,7 @@ export interface DoctorResult {
 export const HARNESS_DIR = ".harness";
 export const MANIFEST_REL_PATH = ".harness/MANIFEST.json";
 export const CONFIG_REL_PATH = ".harness/config.json";
+export const SCAN_REL_PATH = ".harness/scan.json";
 export const GRAPHIFY_META_REL_PATH = ".harness/graphify-meta.json";
 export const GRAPHIFY_OUT_REL_DIR = ".harness/graphify-out";
 export const GRAPHIFY_GRAPH_REL_PATH = ".harness/graphify-out/graph.json";
@@ -129,9 +138,6 @@ export function assertProjectConfig(value: unknown): ProjectConfig {
   if (typeof value.projectName !== "string" || value.projectName.trim() === "") {
     throw new Error("Invalid .harness/config.json: projectName must be a non-empty string");
   }
-  if (typeof value.ecosystem !== "string") {
-    throw new Error("Invalid .harness/config.json: ecosystem must be a string");
-  }
   if (!isRecord(value.plane) || !isRecord(value.commands) || !isRecord(value.verification)) {
     throw new Error(
       "Invalid .harness/config.json: plane, commands, and verification must be objects",
@@ -140,6 +146,24 @@ export function assertProjectConfig(value: unknown): ProjectConfig {
   if (!isRecord(value.glossary)) {
     throw new Error("Invalid .harness/config.json: glossary must be an object");
   }
+
+  const languages = Array.isArray(value.languages)
+    ? value.languages.filter((item): item is string => typeof item === "string" && item.length > 0)
+    : [];
+
+  const commands: Record<string, string> = {};
+  for (const [k, v] of Object.entries(value.commands)) {
+    if (typeof v === "string" && v.trim().length > 0) {
+      commands[k] = v.trim();
+    }
+  }
+
+  const verificationCommands = Array.isArray(value.verification.commands)
+    ? value.verification.commands.filter(
+        (item): item is string => typeof item === "string" && item.trim().length > 0,
+      )
+    : [];
+
   const glossary: Record<string, string> = {};
   for (const [k, v] of Object.entries(value.glossary)) {
     if (typeof v !== "string") {
@@ -147,36 +171,25 @@ export function assertProjectConfig(value: unknown): ProjectConfig {
     }
     glossary[k] = v;
   }
-  const detectedInstructions = Array.isArray(value.detectedInstructions)
-    ? value.detectedInstructions.filter((item): item is string => typeof item === "string")
-    : [];
 
   return {
     schemaVersion: 1,
     projectName: value.projectName,
-    ecosystem: value.ecosystem,
-    packageManager: typeof value.packageManager === "string" ? value.packageManager : undefined,
+    languages,
     plane: {
       workspace: typeof value.plane.workspace === "string" ? value.plane.workspace : undefined,
       projectSlug:
         typeof value.plane.projectSlug === "string" ? value.plane.projectSlug : undefined,
       projectId: typeof value.plane.projectId === "string" ? value.plane.projectId : undefined,
     },
-    commands: {
-      lint: typeof value.commands.lint === "string" ? value.commands.lint : undefined,
-      typecheck:
-        typeof value.commands.typecheck === "string" ? value.commands.typecheck : undefined,
-      test: typeof value.commands.test === "string" ? value.commands.test : undefined,
-      dev: typeof value.commands.dev === "string" ? value.commands.dev : undefined,
-      e2e: typeof value.commands.e2e === "string" ? value.commands.e2e : undefined,
-    },
+    commands,
     verification: {
-      tool: typeof value.verification.tool === "string" ? value.verification.tool : undefined,
+      commands: verificationCommands,
       baseUrl:
         typeof value.verification.baseUrl === "string" ? value.verification.baseUrl : undefined,
+      notes: typeof value.verification.notes === "string" ? value.verification.notes : undefined,
     },
     glossary,
-    detectedInstructions,
   };
 }
 

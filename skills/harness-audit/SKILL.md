@@ -16,8 +16,8 @@ Post-work is a **session audit**, not work validation. Run it **only** when the 
 2. **Classify using the Inverted Pyramid**
    - For each issue, determine the lowest deterministic layer that can prevent it permanently:
      1. **Codebase:** Bad examples currently sitting in the repo that future agents will copy.
-     2. **Static analysis:** Linter rule (Biome, ESLint, Ruff, etc.), strict type constraint, or architecture test.
-     3. **Runtime verification:** Automated test or Playwright assertion.
+     2. **Static analysis:** Linter/analyzer rule using the repo's own static analysis tooling, strict compiler/type constraint, or architecture test.
+     3. **Runtime verification:** Automated test or runtime behavioral assertion.
      4. **Prose (last resort):** Only irreducible semantic guidance that no automated check can express.
 
 3. **Propose concrete deterministic fixes**
@@ -26,10 +26,10 @@ Post-work is a **session audit**, not work validation. Run it **only** when the 
 
 4. **Encode approved checks and clean existing copies**
    - For each approved static check:
-     - Add the lint/type/test rule with an error message that explicitly states **what to do instead**.
+     - Add the static check/rule with an error message that explicitly states **what to do instead**.
      - Add a test proving the rule fails on the forbidden pattern and passes on the compliant pattern.
      - Remove **every existing copy** of the bad pattern in the codebase so agents stop copying it.
-   - Run the repo's full check suite (`lint`, `typecheck`, `test`) to verify green status.
+   - Run the repo's configured deterministic checks from `.harness/config.json` to verify green status.
 
 5. **Close cleanly**
    - Record any accepted convention decision in project documentation (for residual semantic limits only) and link in Plane if tracked.

@@ -11,6 +11,7 @@ import {
   type GraphifyMeta,
   type HarnessManifest,
   type ManifestEntry,
+  SCAN_REL_PATH,
   type VerifyResult,
   assertProjectConfig,
 } from "../lib/types.ts";
@@ -88,6 +89,10 @@ export async function runRefresh(options: RefreshOptions): Promise<RefreshResult
   const ownedEntries: ManifestEntry[] = [
     createFileEntry(CONFIG_REL_PATH, "owned", await Bun.file(configAbs).bytes()),
   ];
+  const scanAbs = path.join(repoRoot, SCAN_REL_PATH);
+  if (await Bun.file(scanAbs).exists()) {
+    ownedEntries.push(createFileEntry(SCAN_REL_PATH, "owned", await Bun.file(scanAbs).bytes()));
+  }
   const featuresIndexAbs = path.join(repoRoot, FEATURES_INDEX_REL_PATH);
   if (await Bun.file(featuresIndexAbs).exists()) {
     ownedEntries.push(

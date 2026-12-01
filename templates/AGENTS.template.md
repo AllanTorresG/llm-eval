@@ -20,6 +20,8 @@ This file routes coding agents (`Claude Code`, `pi`, `opencode`) to the local ha
 ## Project Configuration
 
 {{PLANE_SECTION}}
+{{LANGUAGES_SECTION}}
+- **Local config & structural scan:** `.harness/config.json` (curated), `.harness/scan.json` (raw repo files, dirs, dot-directories, and extension counts)
 
 ### Deterministic Checks & Commands
 

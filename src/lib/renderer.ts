@@ -110,27 +110,30 @@ function formatPlaneSection(config: ProjectConfig): { inline: string; block: str
 }
 
 function formatCommandsSection(config: ProjectConfig): string {
-  const rows: Array<[string, string | undefined]> = [
-    ["Lint", config.commands.lint],
-    ["Typecheck", config.commands.typecheck],
-    ["Test", config.commands.test],
-    ["Dev", config.commands.dev],
-    ["E2E / Runtime", config.commands.e2e],
-  ];
-  const populated = rows.filter(([, cmd]) => Boolean(cmd));
-  if (populated.length === 0) {
-    return "- No verification commands configured yet. Populate `commands` in `.harness/config.json` and run `harness refresh`.";
+  const entries = Object.entries(config.commands).sort(([a], [b]) => a.localeCompare(b));
+  if (entries.length === 0) {
+    return "- No commands configured yet. Inspect `.harness/scan.json` (and CI/hook files), populate `commands` in `.harness/config.json`, and run `harness refresh`.";
   }
-  return populated.map(([label, cmd]) => `- **${label}:** \`${cmd}\``).join("\n");
+  return entries.map(([name, cmd]) => `- **${name}:** \`${cmd}\``).join("\n");
 }
 
 function formatVerificationSection(config: ProjectConfig): string {
   const lines: string[] = [];
-  if (config.verification.tool) {
-    lines.push(`- **Tool:** \`${config.verification.tool}\``);
+  if (config.verification.commands.length > 0) {
+    for (const cmd of config.verification.commands) {
+      lines.push(`- **Verify command:** \`${cmd}\``);
+    }
   }
   if (config.verification.baseUrl) {
     lines.push(`- **Local URL:** \`${config.verification.baseUrl}\``);
+  }
+  if (config.verification.notes) {
+    lines.push(`- **Notes:** ${config.verification.notes}`);
+  }
+  if (lines.length === 0) {
+    lines.push(
+      "- No runtime verification commands or notes configured yet. Document how to run and prove behavior in `verification` inside `.harness/config.json`.",
+    );
   }
   lines.push("- **Evidence folder:** `.harness/evidence/<slug>/`");
   return lines.join("\n");
@@ -144,24 +147,16 @@ function formatGlossarySection(config: ProjectConfig): string {
   return entries.map(([term, def]) => `- **${term}:** ${def}`).join("\n");
 }
 
-function formatExistingInstructionsSection(
-  config: ProjectConfig,
-  existingAgentsTracked: boolean,
-): string {
-  if (config.detectedInstructions.length === 0 && !existingAgentsTracked) {
-    return "";
-  }
+function formatExistingInstructionsSection(existingAgentsTracked: boolean): string {
   const lines: string[] = ["", "### Pre-existing Repository Instructions", ""];
   if (existingAgentsTracked) {
     lines.push(
       "- **Note:** This repository already tracks `AGENTS.md` in Git. The harness never modifies tracked files; this rendered entry point lives at `.harness/AGENTS.md` and `CLAUDE.local.md` points here.",
     );
   }
-  if (config.detectedInstructions.length > 0) {
-    lines.push(
-      `- Detected tracked instruction files: ${config.detectedInstructions.map((f) => `\`${f}\``).join(", ")}. Treat them as project documentation for repo-specific conventions, while deferring to this harness for operating workflow and invisibility.`,
-    );
-  }
+  lines.push(
+    "- Inspect `.harness/scan.json` (`rootMarkdownFiles`, `dotFiles`) for any repository-tracked docs or agent instruction files. Treat them as project documentation for repo-specific conventions while deferring to this harness for operating workflow and invisibility.",
+  );
   return `${lines.join("\n")}\n`;
 }
 
@@ -184,17 +179,20 @@ export async function renderAgentsContent(
   const template = await Bun.file(templatePath).text();
   const plane = formatPlaneSection(config);
 
+  const languagesSection =
+    config.languages.length > 0
+      ? `- **Languages:** ${config.languages.join(", ")}`
+      : "- **Languages:** *(not specified)*";
+
   const replacements: Record<string, string> = {
     "{{PROJECT_NAME}}": config.projectName,
     "{{PLANE_INLINE}}": plane.inline,
     "{{PLANE_SECTION}}": plane.block,
+    "{{LANGUAGES_SECTION}}": languagesSection,
     "{{COMMANDS_SECTION}}": formatCommandsSection(config),
     "{{VERIFICATION_SECTION}}": formatVerificationSection(config),
     "{{GLOSSARY_SECTION}}": formatGlossarySection(config),
-    "{{EXISTING_INSTRUCTIONS_SECTION}}": formatExistingInstructionsSection(
-      config,
-      existingAgentsTracked,
-    ),
+    "{{EXISTING_INSTRUCTIONS_SECTION}}": formatExistingInstructionsSection(existingAgentsTracked),
     "{{SKILLS_SECTION}}": formatSkillsSection(skills),
     "{{RTK_CONTENT}}": rtkContent.trimEnd(),
   };

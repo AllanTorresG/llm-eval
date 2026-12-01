@@ -1,193 +1,110 @@
+import { readdir } from "node:fs/promises";
 import path from "node:path";
-import type { ProjectCommands, ScanResult } from "./types.ts";
+import { runGit } from "./git.ts";
+import { HARNESS_DIR, type ScanResult } from "./types.ts";
 
-interface PackageJsonShape {
-  name?: string;
-  scripts?: Record<string, string>;
-  dependencies?: Record<string, string>;
-  devDependencies?: Record<string, string>;
+export interface ScanOptions {
+  /** Root-level harness-managed filenames to omit from scan output (e.g. our own AGENTS.md, RTK.md, CLAUDE.local.md). */
+  ignoreRootFiles?: ReadonlySet<string>;
 }
 
-async function fileExists(absPath: string): Promise<boolean> {
-  return Bun.file(absPath).exists();
+async function listRepoFiles(repoRoot: string): Promise<string[]> {
+  // Prefer Git's own file list so any ecosystem's .gitignore rules are respected automatically.
+  const gitRes = await runGit(repoRoot, ["ls-files", "--cached", "--others", "--exclude-standard"]);
+  if (gitRes.exitCode === 0 && gitRes.stdout.length > 0) {
+    return gitRes.stdout.split("\n").filter((p) => p.length > 0);
+  }
+
+  // Fallback for non-git directories (only skips VCS and harness internals)
+  const collected: string[] = [];
+  const walk = async (dir: string, prefix: string, depth: number): Promise<void> => {
+    if (depth > 4) return;
+    const entries = await readdir(dir, { withFileTypes: true }).catch(() => []);
+    for (const entry of entries) {
+      if (entry.name === ".git" || entry.name === HARNESS_DIR) {
+        continue;
+      }
+      const rel = prefix ? `${prefix}/${entry.name}` : entry.name;
+      if (entry.isDirectory()) {
+        await walk(path.join(dir, entry.name), rel, depth + 1);
+      } else if (entry.isFile()) {
+        collected.push(rel);
+      }
+    }
+  };
+  await walk(repoRoot, "", 0);
+  return collected;
 }
 
-async function detectJsPackageManager(repoRoot: string): Promise<string> {
-  if (
-    (await fileExists(path.join(repoRoot, "bun.lock"))) ||
-    (await fileExists(path.join(repoRoot, "bun.lockb")))
-  ) {
-    return "bun";
+function countExtensions(repoFiles: string[]): Array<{ ext: string; files: number }> {
+  const counts = new Map<string, number>();
+
+  for (const relPath of repoFiles) {
+    const ext = path.extname(relPath).toLowerCase();
+    const key = ext || "(no-ext)";
+    counts.set(key, (counts.get(key) ?? 0) + 1);
   }
-  if (await fileExists(path.join(repoRoot, "pnpm-lock.yaml"))) {
-    return "pnpm";
-  }
-  if (await fileExists(path.join(repoRoot, "yarn.lock"))) {
-    return "yarn";
-  }
-  return "npm";
+
+  return [...counts.entries()]
+    .map(([ext, files]) => ({ ext, files }))
+    .sort((a, b) => b.files - a.files || a.ext.localeCompare(b.ext));
 }
 
-function formatRunCmd(pm: string, scriptName: string): string {
-  if (pm === "bun") return `bun run ${scriptName}`;
-  if (pm === "pnpm") return `pnpm ${scriptName}`;
-  if (pm === "yarn") return `yarn ${scriptName}`;
-  return `npm run ${scriptName}`;
-}
+/**
+ * Pure, tool- and language-agnostic repository inventory.
+ * Collects structural facts from Git and the filesystem without hardcoding any
+ * language maps, build manifests, CI providers, linters, or task runners.
+ */
+export async function scanRepository(
+  repoRoot: string,
+  options: ScanOptions = {},
+): Promise<ScanResult> {
+  const ignoreRootFiles = options.ignoreRootFiles ?? new Set<string>();
+  const projectName = path.basename(repoRoot);
 
-const INSTRUCTION_CANDIDATES = [
-  "AGENTS.md",
-  "CLAUDE.md",
-  "CLAUDE.local.md",
-  "GEMINI.md",
-  ".cursorrules",
-  ".github/copilot-instructions.md",
-];
+  const rawFiles = await listRepoFiles(repoRoot);
+  const repoFiles = rawFiles.filter(
+    (rel) =>
+      rel !== HARNESS_DIR &&
+      !rel.startsWith(`${HARNESS_DIR}/`) &&
+      !rel.startsWith(".git/") &&
+      !ignoreRootFiles.has(rel),
+  );
 
-const UI_DEPS = [
-  "react",
-  "next",
-  "vue",
-  "nuxt",
-  "svelte",
-  "astro",
-  "solid-js",
-  "vite",
-  "@angular/core",
-];
+  const rootFileSet = new Set<string>();
+  const rootDirSet = new Set<string>();
 
-export async function scanRepository(repoRoot: string): Promise<ScanResult> {
-  const defaultName = path.basename(repoRoot);
-  const commands: ProjectCommands = {};
-  const linters: string[] = [];
-  const verificationTools: string[] = [];
-  const detectedInstructions: string[] = [];
-  let ecosystem = "unknown";
-  let packageManager: string | undefined;
-  let projectName = defaultName;
-  let hasUi = false;
-
-  for (const rel of INSTRUCTION_CANDIDATES) {
-    if (await fileExists(path.join(repoRoot, rel))) {
-      detectedInstructions.push(rel);
+  for (const rel of repoFiles) {
+    const slashIdx = rel.indexOf("/");
+    if (slashIdx === -1) {
+      rootFileSet.add(rel);
+    } else {
+      rootDirSet.add(rel.slice(0, slashIdx));
     }
   }
 
-  const pkgPath = path.join(repoRoot, "package.json");
-  if (await fileExists(pkgPath)) {
-    ecosystem = "javascript/typescript";
-    packageManager = await detectJsPackageManager(repoRoot);
-    try {
-      const pkg = (await Bun.file(pkgPath).json()) as PackageJsonShape;
-      if (typeof pkg.name === "string" && pkg.name.trim().length > 0) {
-        projectName = pkg.name.trim();
-      }
-      const scripts = pkg.scripts ?? {};
-      const allDeps = { ...(pkg.dependencies ?? {}), ...(pkg.devDependencies ?? {}) };
+  const rootFiles = [...rootFileSet].sort((a, b) => a.localeCompare(b));
+  const rootDirs = [...rootDirSet].sort((a, b) => a.localeCompare(b));
 
-      if (scripts.lint) commands.lint = formatRunCmd(packageManager, "lint");
-      if (scripts.typecheck) {
-        commands.typecheck = formatRunCmd(packageManager, "typecheck");
-      } else if (scripts["check-types"]) {
-        commands.typecheck = formatRunCmd(packageManager, "check-types");
-      }
+  const rootMarkdownFiles = rootFiles.filter((f) => /\.(md|mdx)$/i.test(f));
 
-      const testScriptValue = scripts.test ?? "";
-      const isTestScriptE2e = /\b(playwright|cypress)\b/i.test(testScriptValue);
-      const unitTestKey = ["test:unit", "test:vitest", "vitest", "test:jest", "jest"].find((k) =>
-        Boolean(scripts[k]),
-      );
-
-      if (isTestScriptE2e) {
-        commands.e2e = formatRunCmd(packageManager, "test");
-        if (unitTestKey) {
-          commands.test = formatRunCmd(packageManager, unitTestKey);
-        }
-      } else if (scripts.test) {
-        commands.test = formatRunCmd(packageManager, "test");
-      } else if (unitTestKey) {
-        commands.test = formatRunCmd(packageManager, unitTestKey);
-      }
-
-      if (scripts.dev) {
-        commands.dev = formatRunCmd(packageManager, "dev");
-      } else if (scripts.start) {
-        commands.dev = formatRunCmd(packageManager, "start");
-      }
-      if (!commands.e2e) {
-        if (scripts.e2e) {
-          commands.e2e = formatRunCmd(packageManager, "e2e");
-        } else if (scripts["test:e2e"]) {
-          commands.e2e = formatRunCmd(packageManager, "test:e2e");
-        }
-      }
-
-      if (
-        allDeps["@biomejs/biome"] ||
-        (await fileExists(path.join(repoRoot, "biome.json"))) ||
-        (await fileExists(path.join(repoRoot, "biome.jsonc")))
-      ) {
-        linters.push("biome");
-      }
-      if (allDeps.eslint) {
-        linters.push("eslint");
-      }
-      if (allDeps.playwright || allDeps["@playwright/test"]) {
-        verificationTools.push("playwright");
-      }
-      if (allDeps.cypress) {
-        verificationTools.push("cypress");
-      }
-      for (const dep of UI_DEPS) {
-        if (allDeps[dep]) {
-          hasUi = true;
-          break;
-        }
-      }
-    } catch {
-      // Ignore malformed package.json and continue with defaults
-    }
-  } else if (await fileExists(path.join(repoRoot, "pyproject.toml"))) {
-    ecosystem = "python";
-    packageManager = (await fileExists(path.join(repoRoot, "uv.lock"))) ? "uv" : "pip";
-    const text = await Bun.file(path.join(repoRoot, "pyproject.toml")).text();
-    const runPrefix = packageManager === "uv" ? "uv run " : "";
-    if (text.includes("ruff")) {
-      linters.push("ruff");
-      commands.lint = `${runPrefix}ruff check .`;
-    }
-    if (text.includes("mypy")) {
-      commands.typecheck = `${runPrefix}mypy .`;
-    } else if (text.includes("pyright")) {
-      commands.typecheck = `${runPrefix}pyright`;
-    }
-    if (text.includes("pytest")) {
-      commands.test = `${runPrefix}pytest`;
-    }
-    if (text.includes("playwright")) {
-      verificationTools.push("playwright");
-    }
-  } else if (await fileExists(path.join(repoRoot, "Cargo.toml"))) {
-    ecosystem = "rust";
-    packageManager = "cargo";
-    linters.push("clippy");
-    commands.lint = "cargo clippy --all-targets";
-    commands.test = "cargo test";
-  } else if (await fileExists(path.join(repoRoot, "go.mod"))) {
-    ecosystem = "go";
-    packageManager = "go";
-    commands.lint = "go vet ./...";
-    commands.test = "go test ./...";
-  }
+  // All tracked/unignored files inside top-level dot-directories (discovers CI, hooks, editor/agent configs generically)
+  const dotFiles = repoFiles
+    .filter((rel) => {
+      const firstSegment = rel.split("/")[0] ?? "";
+      return firstSegment.startsWith(".") && rel.includes("/");
+    })
+    .sort((a, b) => a.localeCompare(b));
 
   return {
+    schemaVersion: 1,
+    scannedAt: new Date().toISOString(),
     projectName,
-    ecosystem,
-    packageManager,
-    commands,
-    linters,
-    verificationTools,
-    detectedInstructions,
-    hasUi,
+    totalFiles: repoFiles.length,
+    extensions: countExtensions(repoFiles),
+    rootFiles,
+    rootDirs,
+    dotFiles,
+    rootMarkdownFiles,
   };
 }

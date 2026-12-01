@@ -8,20 +8,27 @@ export interface InterviewOptions {
   existingConfig?: ProjectConfig | null;
 }
 
-function parseGlossaryInput(raw: string): Record<string, string> {
-  const glossary: Record<string, string> = {};
+function parseKeyValuePairs(raw: string): Record<string, string> {
+  const result: Record<string, string> = {};
   for (const pair of raw.split(",")) {
     const trimmed = pair.trim();
     if (!trimmed) continue;
     const eqIdx = trimmed.indexOf("=");
     if (eqIdx === -1) continue;
-    const term = trimmed.slice(0, eqIdx).trim();
-    const def = trimmed.slice(eqIdx + 1).trim();
-    if (term && def) {
-      glossary[term] = def;
+    const key = trimmed.slice(0, eqIdx).trim();
+    const val = trimmed.slice(eqIdx + 1).trim();
+    if (key && val) {
+      result[key] = val;
     }
   }
-  return glossary;
+  return result;
+}
+
+function parseCommaList(raw: string): string[] {
+  return raw
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
 }
 
 export function buildDefaultConfig(
@@ -31,29 +38,19 @@ export function buildDefaultConfig(
   return {
     schemaVersion: 1,
     projectName: existing?.projectName ?? scan.projectName,
-    ecosystem: existing?.ecosystem ?? scan.ecosystem,
-    packageManager: existing?.packageManager ?? scan.packageManager,
+    languages: existing?.languages ?? [],
     plane: {
       workspace: existing?.plane.workspace,
       projectSlug: existing?.plane.projectSlug,
       projectId: existing?.plane.projectId,
     },
-    commands: {
-      lint: existing?.commands.lint ?? scan.commands.lint,
-      typecheck: existing?.commands.typecheck ?? scan.commands.typecheck,
-      test: existing?.commands.test ?? scan.commands.test,
-      dev: existing?.commands.dev ?? scan.commands.dev,
-      e2e: existing?.commands.e2e ?? scan.commands.e2e,
-    },
+    commands: existing?.commands ? { ...existing.commands } : {},
     verification: {
-      tool:
-        existing?.verification.tool ??
-        scan.verificationTools[0] ??
-        (scan.hasUi ? "playwright" : undefined),
+      commands: existing?.verification.commands ?? [],
       baseUrl: existing?.verification.baseUrl,
+      notes: existing?.verification.notes,
     },
     glossary: existing?.glossary ?? {},
-    detectedInstructions: scan.detectedInstructions,
   };
 }
 
@@ -63,14 +60,7 @@ export async function runOnboardingInterview(
 ): Promise<ProjectConfig> {
   if (options.configFilePath) {
     const raw: unknown = await Bun.file(options.configFilePath).json();
-    const parsed = assertProjectConfig(raw);
-    return {
-      ...parsed,
-      detectedInstructions:
-        parsed.detectedInstructions.length > 0
-          ? parsed.detectedInstructions
-          : scan.detectedInstructions,
-    };
+    return assertProjectConfig(raw);
   }
 
   const defaults = buildDefaultConfig(scan, options.existingConfig);
@@ -87,40 +77,77 @@ export async function runOnboardingInterview(
       return answer.length > 0 ? answer : fallback;
     };
 
+    const topExts = scan.extensions
+      .slice(0, 8)
+      .map((e) => `${e.ext}(${e.files})`)
+      .join(", ");
+
+    console.log("\n--- Repository Structural Scan (saved to .harness/scan.json) ---");
+    console.log(`Files: ${scan.totalFiles} | Top extensions: ${topExts || "none"}`);
+    console.log(`Root dirs: ${scan.rootDirs.join(", ") || "none"}`);
+    console.log(`Root markdown: ${scan.rootMarkdownFiles.join(", ") || "none"}`);
+    console.log(`Dot-directory files: ${scan.dotFiles.length}`);
+
     console.log("\n--- Harness Onboarding Interview (Enter to accept defaults, '-' to clear) ---");
     const projectName = (await ask("Project name", defaults.projectName)) ?? defaults.projectName;
+    const languagesRaw = await ask(
+      "Primary languages/stacks (comma-separated, optional)",
+      defaults.languages.join(", ") || undefined,
+    );
+    const languages = languagesRaw ? parseCommaList(languagesRaw) : [];
+
     const planeWorkspace = await ask("Plane workspace slug (optional)", defaults.plane.workspace);
     const planeProjectSlug = await ask("Plane project slug (optional)", defaults.plane.projectSlug);
-    const lint = await ask("Lint command", defaults.commands.lint);
-    const typecheck = await ask("Typecheck command", defaults.commands.typecheck);
-    const test = await ask("Test command", defaults.commands.test);
-    const dev = await ask("Dev server command", defaults.commands.dev);
-    const e2e = await ask("E2E / verification command", defaults.commands.e2e);
-    const verificationTool = await ask("Runtime verification tool", defaults.verification.tool);
-    const baseUrl = await ask("Local app URL (optional)", defaults.verification.baseUrl);
+
+    const defaultCommandsPreview = Object.entries(defaults.commands)
+      .map(([k, v]) => `${k}=${v}`)
+      .join(", ");
+    const commandsRaw = await ask(
+      "Deterministic commands/checks (name=command, comma-separated, optional)",
+      defaultCommandsPreview || undefined,
+    );
+    const commands =
+      commandsRaw && commandsRaw !== defaultCommandsPreview
+        ? { ...defaults.commands, ...parseKeyValuePairs(commandsRaw) }
+        : defaults.commands;
+
+    const verifyCmdsRaw = await ask(
+      "Runtime verification commands (comma-separated, optional)",
+      defaults.verification.commands.join(", ") || undefined,
+    );
+    const verificationCommands = verifyCmdsRaw ? parseCommaList(verifyCmdsRaw) : [];
+
+    const baseUrl = await ask("Local app/service URL (optional)", defaults.verification.baseUrl);
+    const verificationNotes = await ask(
+      "Runtime verification notes (how to prove behavior works, optional)",
+      defaults.verification.notes,
+    );
+
     const glossaryRaw = await ask(
       "Initial glossary entries (term=definition, comma-separated, optional)",
     );
 
     const glossary = {
       ...defaults.glossary,
-      ...(glossaryRaw ? parseGlossaryInput(glossaryRaw) : {}),
+      ...(glossaryRaw ? parseKeyValuePairs(glossaryRaw) : {}),
     };
 
     return {
       schemaVersion: 1,
       projectName,
-      ecosystem: defaults.ecosystem,
-      packageManager: defaults.packageManager,
+      languages,
       plane: {
         workspace: planeWorkspace,
         projectSlug: planeProjectSlug,
         projectId: defaults.plane.projectId,
       },
-      commands: { lint, typecheck, test, dev, e2e },
-      verification: { tool: verificationTool, baseUrl },
+      commands,
+      verification: {
+        commands: verificationCommands,
+        baseUrl,
+        notes: verificationNotes,
+      },
       glossary,
-      detectedInstructions: scan.detectedInstructions,
     };
   } finally {
     rl.close();

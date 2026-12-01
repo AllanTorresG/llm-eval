@@ -27,13 +27,19 @@ describe("generic docs, skills, and AGENTS.md renderer", () => {
     const config: ProjectConfig = {
       schemaVersion: 1,
       projectName: "sample-project",
-      ecosystem: "javascript/typescript",
-      packageManager: "bun",
+      languages: ["TypeScript", "SQL"],
       plane: { workspace: "acme", projectSlug: "SAMPLE" },
-      commands: { lint: "bun run lint", test: "bun test" },
-      verification: { tool: "playwright", baseUrl: "http://localhost:3000" },
+      commands: {
+        lint: "make lint",
+        "test:unit": "make test",
+        "custom:check": "just check",
+      },
+      verification: {
+        commands: ["make smoke"],
+        baseUrl: "http://localhost:3000",
+        notes: "Capture screenshots or API response logs.",
+      },
       glossary: { Widget: "A user-configurable dashboard panel." },
-      detectedInstructions: ["CLAUDE.md"],
     };
 
     const renderedA = await renderAgentsContent(config, rtk, skills, false);
@@ -42,6 +48,9 @@ describe("generic docs, skills, and AGENTS.md renderer", () => {
     expect(renderedA).toBe(renderedB);
     expect(renderedA).not.toMatch(/\{\{[A-Z0-9_]+\}\}/);
     expect(renderedA).toContain("sample-project");
+    expect(renderedA).toContain("TypeScript, SQL");
+    expect(renderedA).toContain("custom:check");
+    expect(renderedA).toContain("make smoke");
     expect(renderedA).toContain("acme");
     expect(renderedA).toContain("SAMPLE");
     expect(renderedA).toContain("Widget");

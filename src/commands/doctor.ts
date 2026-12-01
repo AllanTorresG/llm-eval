@@ -3,7 +3,6 @@ import path from "node:path";
 import { getHeadCommit, resolveGitRoot } from "../lib/git.ts";
 import { readGraphifyMeta } from "../lib/graphify.ts";
 import { loadGenericSkills } from "../lib/renderer.ts";
-import { scanRepository } from "../lib/scanner.ts";
 import {
   CONFIG_REL_PATH,
   type DiagnosticCheck,
@@ -32,7 +31,6 @@ export async function runDoctor(targetDir: string): Promise<DoctorResult> {
   }
 
   const config = assertProjectConfig(await Bun.file(configAbs).json());
-  const scan = await scanRepository(repoRoot);
 
   // 2. Plane MCP project configuration
   const hasPlane = Boolean(config.plane.projectSlug || config.plane.projectId);
@@ -45,32 +43,39 @@ export async function runDoctor(targetDir: string): Promise<DoctorResult> {
       : "Plane project not configured in .harness/config.json (set plane.workspace & plane.projectSlug).",
   });
 
-  // 3. Inverted Pyramid base: deterministic static checks
-  const configuredStatic: string[] = [];
-  if (config.commands.lint) configuredStatic.push("lint");
-  if (config.commands.typecheck) configuredStatic.push("typecheck");
-  if (config.commands.test) configuredStatic.push("test");
+  // 3. Inverted Pyramid base: deterministic checks (tool- and language-agnostic)
+  const commandKeys = Object.keys(config.commands).sort();
   checks.push({
     id: "pyramid.static_checks",
-    label: "Static checks (lint/types/tests)",
-    status: configuredStatic.includes("lint") && configuredStatic.includes("test") ? "ok" : "warn",
+    label: "Deterministic commands & checks",
+    status: commandKeys.length > 0 ? "ok" : "warn",
     detail:
-      configuredStatic.length > 0
-        ? `Configured: ${configuredStatic.join(", ")}.`
-        : "No lint/typecheck/test commands configured in .harness/config.json.",
+      commandKeys.length > 0
+        ? `Configured (${commandKeys.length}): ${commandKeys.join(", ")}.`
+        : "No commands configured in .harness/config.json. Inspect .harness/scan.json and CI configs to register checks.",
   });
 
-  // 4. Runtime verification tool (especially for UI repos)
-  if (scan.hasUi || config.verification.tool) {
-    checks.push({
-      id: "pyramid.verification",
-      label: "Runtime verification",
-      status: config.verification.tool ? "ok" : "warn",
-      detail: config.verification.tool
-        ? `Configured tool: ${config.verification.tool}${config.verification.baseUrl ? ` (${config.verification.baseUrl})` : ""}.`
-        : "UI dependencies detected, but no runtime verification tool (e.g. playwright) configured.",
-    });
-  }
+  // 4. Runtime verification strategy (tool-agnostic)
+  const hasVerification =
+    config.verification.commands.length > 0 ||
+    Boolean(config.verification.notes) ||
+    Boolean(config.verification.baseUrl);
+  checks.push({
+    id: "pyramid.verification",
+    label: "Runtime verification",
+    status: hasVerification ? "ok" : "warn",
+    detail: hasVerification
+      ? [
+          config.verification.commands.length > 0
+            ? `commands: ${config.verification.commands.join(", ")}`
+            : null,
+          config.verification.baseUrl ? `url: ${config.verification.baseUrl}` : null,
+          config.verification.notes ? `notes: ${config.verification.notes}` : null,
+        ]
+          .filter(Boolean)
+          .join(" | ")
+      : "No runtime verification strategy configured in .harness/config.json (set verification.commands, baseUrl, or notes).",
+  });
 
   // 5. Feature Map presence & population
   const featuresIndexAbs = path.join(repoRoot, FEATURES_INDEX_REL_PATH);
