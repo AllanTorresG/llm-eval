@@ -11,9 +11,9 @@ Run this stage **before** modifying any production or test code. Assumes the har
 
 1. **Check Graphify freshness**
    - Read `.harness/graphify-meta.json` and compare `headCommit` against current `git rev-parse --short HEAD` (do **not** load `.harness/graphify-out/graph.json` raw via `cat` or `python`).
-   - If `.harness/graphify-out/graph.json` is missing or `headCommit` is behind recent code changes, refresh it deterministically:
+   - If `.harness/graphify-out/graph.json` is missing or `headCommit` is behind recent code changes, refresh it deterministically (always with `GRAPHIFY_OUT=.harness/graphify-out`, never `--out .harness` which leaks a root `graphify-out/`):
      ```bash
-     graphify extract . --code-only --out .harness
+     GRAPHIFY_OUT=.harness/graphify-out graphify extract . --code-only
      ```
      (or run `harness refresh --graphify`).
 

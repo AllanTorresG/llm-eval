@@ -158,6 +158,7 @@ describe("harness end-to-end lifecycle", () => {
         expect(await Bun.file(path.join(repo, ".harness/graphify-out/graph.json")).exists()).toBe(
           true,
         );
+        expect(await lstat(path.join(repo, "graphify-out")).catch(() => null)).toBeNull();
         expect(await getGitStatusPorcelain(repo)).toEqual([]);
       }
 
@@ -179,6 +180,17 @@ describe("harness end-to-end lifecycle", () => {
       expect(doc2.checks.find((c) => c.id === "inventory.feature_map")?.status).toBe("ok");
       if (hasGraphify) {
         expect(doc2.checks.find((c) => c.id === "inventory.graphify")?.status).toBe("warn");
+
+        // Incremental refresh must keep Graphify strictly inside .harness/graphify-out/
+        // with zero stray root graphify-out/ and clean git status.
+        const refreshed = await runRefresh({ targetDir: repo, withGraphify: true });
+        expect(refreshed.verify.ok).toBe(true);
+        expect(refreshed.graphify?.status).toBe("ready");
+        expect(await lstat(path.join(repo, "graphify-out")).catch(() => null)).toBeNull();
+        expect(await getGitStatusPorcelain(repo)).toEqual([]);
+
+        const doc3 = await runDoctor(repo);
+        expect(doc3.checks.find((c) => c.id === "inventory.graphify")?.status).toBe("ok");
       }
     } finally {
       await rm(repo, { recursive: true, force: true });

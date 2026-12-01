@@ -9,6 +9,7 @@ import {
   type DoctorResult,
   FEATURES_INDEX_REL_PATH,
   GRAPHIFY_GRAPH_REL_PATH,
+  GRAPHIFY_OUT_REL_DIR,
   assertProjectConfig,
 } from "../lib/types.ts";
 import { runVerify } from "./verify.ts";
@@ -122,7 +123,7 @@ export async function runDoctor(targetDir: string): Promise<DoctorResult> {
       status: "warn",
       detail:
         graphMeta?.message ??
-        `Missing ${GRAPHIFY_GRAPH_REL_PATH}. Run \`harness refresh --graphify\` or \`graphify extract . --code-only --out .harness\`.`,
+        `Missing ${GRAPHIFY_GRAPH_REL_PATH}. Run \`harness refresh --graphify\` or \`GRAPHIFY_OUT=${GRAPHIFY_OUT_REL_DIR} graphify extract . --code-only\`.`,
     });
   } else if (headCommit && graphMeta?.headCommit && graphMeta.headCommit !== headCommit) {
     checks.push({

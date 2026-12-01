@@ -43,12 +43,12 @@ Follow the stage-appropriate skill instead of improvising:
 
 ## Code Context via Graphify
 
-Query `.harness/graphify-out/graph.json` with the `graphify` CLI instead of grepping broadly or loading the raw JSON file with `cat`/`python`:
+The canonical Graphify directory is `.harness/graphify-out/`. Always pass `--graph .harness/graphify-out/graph.json` (or `GRAPHIFY_OUT=.harness/graphify-out`)—never run bare `graphify extract` or `--out .harness` (which create an untracked `graphify-out/` at repo root), and never load raw `graph.json` with `cat`/`python`:
 
 - `graphify query "<question>" --graph .harness/graphify-out/graph.json --budget 1500`
 - `graphify explain "<symbol-or-file>" --graph .harness/graphify-out/graph.json`
 - `graphify affected "<symbol-or-file>" --graph .harness/graphify-out/graph.json`
-- Refresh when stale: `graphify extract . --code-only --out .harness` (or `harness refresh --graphify`)
+- Refresh when stale: `GRAPHIFY_OUT=.harness/graphify-out graphify extract . --code-only` (or `harness refresh --graphify`)
 
 ## Core Operating Rules
 

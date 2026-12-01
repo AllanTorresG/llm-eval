@@ -34,7 +34,7 @@ Use this skill once after running `harness install` on a repository, or whenever
 
 6. **Verify Graphify code graph**
    - Confirm `.harness/graphify-out/graph.json` exists.
-   - If missing or stale, run `graphify extract . --code-only --out .harness` (or `harness refresh --graphify`) and use it to populate Code Anchors in the initial Feature Map files.
+   - If missing or stale, run `GRAPHIFY_OUT=.harness/graphify-out graphify extract . --code-only` (or `harness refresh --graphify`) and use it to populate Code Anchors in the initial Feature Map files.
 
 7. **Run final health check**
    - Run `harness doctor` and report any remaining `WARN` or `FAIL` items concisely to the human.

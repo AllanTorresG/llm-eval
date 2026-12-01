@@ -4,8 +4,8 @@ import { getHeadCommit } from "./git.ts";
 import {
   GRAPHIFY_GRAPH_REL_PATH,
   GRAPHIFY_META_REL_PATH,
+  GRAPHIFY_OUT_REL_DIR,
   type GraphifyMeta,
-  HARNESS_DIR,
 } from "./types.ts";
 
 export interface GraphifyRunOptions {
@@ -80,18 +80,24 @@ export async function runGraphify(
       schemaVersion: 1,
       status: "missing_cli",
       headCommit,
-      message:
-        "Graphify CLI not found on PATH. Install Graphify and run `graphify extract . --code-only --out .harness`.",
+      message: `Graphify CLI not found on PATH. Install Graphify and run \`GRAPHIFY_OUT=${GRAPHIFY_OUT_REL_DIR} graphify extract . --code-only\`.`,
     };
     await writeGraphifyMeta(repoRoot, meta);
     return meta;
   }
 
-  const outParent = path.join(repoRoot, HARNESS_DIR);
-  await mkdir(outParent, { recursive: true });
+  const outAbsDir = path.join(repoRoot, GRAPHIFY_OUT_REL_DIR);
+  await mkdir(outAbsDir, { recursive: true });
 
-  const proc = Bun.spawn([bin, "extract", repoRoot, "--code-only", "--out", outParent], {
+  // Use GRAPHIFY_OUT (Graphify's single source of truth for output + cache paths)
+  // instead of `--out .harness`. `--out` leaks `<repo>/graphify-out/cache/stat-index.json`
+  // on incremental runs because Graphify's detect_incremental() omits cache_root.
+  const proc = Bun.spawn([bin, "extract", repoRoot, "--code-only"], {
     cwd: repoRoot,
+    env: {
+      ...process.env,
+      GRAPHIFY_OUT: GRAPHIFY_OUT_REL_DIR,
+    },
     stdout: "pipe",
     stderr: "pipe",
   });
