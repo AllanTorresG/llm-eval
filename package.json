@@ -1,0 +1,22 @@
+{
+  "name": "llm-eval",
+  "version": "0.1.0",
+  "description": "Lean, invisible agent harness for deterministic AI-assisted software engineering.",
+  "type": "module",
+  "bin": {
+    "harness": "./src/cli.ts"
+  },
+  "scripts": {
+    "harness": "bun run src/cli.ts",
+    "test": "bun test",
+    "lint": "bunx biome check .",
+    "lint:fix": "bunx biome check --write .",
+    "typecheck": "bunx tsc --noEmit",
+    "check": "bun run lint && bun run typecheck && bun test"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^1.9.4",
+    "@types/bun": "latest",
+    "typescript": "^5.8.0"
+  }
+}

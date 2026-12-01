@@ -1,0 +1,33 @@
+---
+name: harness-prework
+description: Pre-work gate before writing code—verify Feature Map and Graphify freshness, and capture business rules for new features before implementation starts.
+---
+
+# Harness Pre-work
+
+Run this stage **before** modifying any production or test code. Assumes the harness is already installed.
+
+## Steps
+
+1. **Check Graphify freshness**
+   - Read `.harness/graphify-meta.json` and compare `headCommit` against current `git rev-parse --short HEAD`.
+   - If `.harness/graphify-out/graph.json` is missing or behind recent code changes, refresh it deterministically:
+     ```bash
+     graphify extract . --code-only --out .harness
+     ```
+     (or run `harness refresh --graphify`).
+
+2. **Check Feature Map coverage**
+   - Open `.harness/features/INDEX.md` and locate the feature(s) touched by the upcoming task.
+   - Confirm existing `.harness/features/<slug>.md` entries reflect current behavior and code anchors.
+
+3. **Handle new or changed business behavior first**
+   - If the task introduces a **new feature** or changes business rules:
+     - Ask the human to explain the business logic, user entry points, invariants, edge cases, and what visual or executable proof demonstrates completion.
+     - Draft or update `.harness/features/<slug>.md` and `.harness/features/INDEX.md` using `.harness/docs/feature-map-spec.md`.
+     - Confirm the updated feature entry with the human before starting implementation.
+
+4. **Gate check before moving to `harness-work`**
+   - Graphify graph is present and current.
+   - Feature Map entry exists and reflects agreed business behavior.
+   - No harness files appear in `git status`.

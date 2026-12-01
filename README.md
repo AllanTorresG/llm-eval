@@ -13,6 +13,33 @@ AI coding agents are inherently non-deterministic and tend to replicate existing
 - **Invisible installation:** The harness installs into target repositories under `.harness/` (alongside `AGENTS.md`, `RTK.md`, and `CLAUDE.local.md`) and excludes itself via `.git/info/exclude`, never modifying or polluting tracked Git history.
 - **Business + code context:** Combines a human-guided **Feature Map** (business behavior and verification criteria) with **Graphify** (deterministic code knowledge graph) and a small set of lean skills covering pre-work, in-work (TDD, Plane traceability, evidence), and post-work session audits.
 
+## Usage
+
+Requires [Bun](https://bun.sh) (and optionally `graphify` on `PATH` for deterministic code graphs).
+
+```bash
+# Install dependencies for the harness tool repo
+bun install
+
+# Install the harness invisibly into any Git repository
+bun run src/cli.ts install /path/to/target-repo
+
+# Non-interactive install accepting scanned defaults
+bun run src/cli.ts install /path/to/target-repo --yes
+
+# Reset managed drift after editing .harness/config.json or templates
+bun run src/cli.ts refresh /path/to/target-repo [--graphify]
+
+# Verify Git invisibility, symlinks, and MANIFEST.json integrity
+bun run src/cli.ts verify /path/to/target-repo
+
+# Audit readiness against INVENTORY.md and the Inverted Pyramid
+bun run src/cli.ts doctor /path/to/target-repo
+
+# Remove managed files (add --purge to also remove .harness/ owned files)
+bun run src/cli.ts uninstall /path/to/target-repo [--purge]
+```
+
 ## Documentation
 
 | Document | Purpose |
@@ -20,3 +47,4 @@ AI coding agents are inherently non-deterministic and tend to replicate existing
 | [WHAT.md](WHAT.md) | Authoritative harness operating model, sources of truth, and invisibility contract. |
 | [HOW.md](HOW.md) | Architecture layers, inverted pyramid philosophy, Feature Map & Graphify workflow, and SDLC stages. |
 | [INVENTORY.md](INVENTORY.md) | Minimal inventory of core components an agent requires to operate. |
+| [PLAN.md](PLAN.md) | Phased implementation plan and architectural decisions. |

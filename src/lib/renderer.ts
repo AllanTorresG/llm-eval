@@ -1,0 +1,295 @@
+import { lstat, mkdir, readdir, symlink, unlink } from "node:fs/promises";
+import path from "node:path";
+import { createFileEntry, createSymlinkEntry } from "./manifest.ts";
+import { getHarnessToolRoot, toPosixPath } from "./paths.ts";
+import type { ManifestEntry, ProjectConfig } from "./types.ts";
+
+export interface SkillDescriptor {
+  name: string;
+  description: string;
+  relSourcePath: string;
+  content: string;
+}
+
+export interface RenderOptions {
+  repoRoot: string;
+  config: ProjectConfig;
+  existingAgentsTracked: boolean;
+  existingRtkTracked: boolean;
+  existingClaudeLocalTracked: boolean;
+}
+
+export interface RenderOutput {
+  managedEntries: ManifestEntry[];
+  agentsRelPath: string;
+  rtkRelPath: string;
+  claudeLocalCreated: boolean;
+}
+
+function parseSkillFrontmatter(
+  content: string,
+  fallbackName: string,
+): {
+  name: string;
+  description: string;
+} {
+  const match = content.match(/^---\r?\n([\s\S]*?)\r?\n---/);
+  if (!match?.[1]) {
+    return { name: fallbackName, description: "Harness workflow skill." };
+  }
+  const block = match[1];
+  const nameMatch = block.match(/^name:\s*(.+)$/m);
+  const descMatch = block.match(/^description:\s*(.+)$/m);
+  return {
+    name: nameMatch?.[1]?.trim().replace(/^["']|["']$/g, "") || fallbackName,
+    description: descMatch?.[1]?.trim().replace(/^["']|["']$/g, "") || "Harness workflow skill.",
+  };
+}
+
+export async function loadGenericDocs(): Promise<Array<{ name: string; content: string }>> {
+  const docsDir = path.join(getHarnessToolRoot(), "docs");
+  const entries = await readdir(docsDir, { withFileTypes: true }).catch(() => []);
+  const files = entries
+    .filter((e) => e.isFile() && e.name.endsWith(".md"))
+    .map((e) => e.name)
+    .sort((a, b) => a.localeCompare(b));
+
+  const docs: Array<{ name: string; content: string }> = [];
+  for (const name of files) {
+    const content = await Bun.file(path.join(docsDir, name)).text();
+    docs.push({ name, content });
+  }
+  return docs;
+}
+
+export async function loadGenericSkills(): Promise<SkillDescriptor[]> {
+  const skillsDir = path.join(getHarnessToolRoot(), "skills");
+  const entries = await readdir(skillsDir, { withFileTypes: true }).catch(() => []);
+  const dirs = entries
+    .filter((e) => e.isDirectory())
+    .map((e) => e.name)
+    .sort((a, b) => a.localeCompare(b));
+
+  const skills: SkillDescriptor[] = [];
+  for (const dirName of dirs) {
+    const skillFile = path.join(skillsDir, dirName, "SKILL.md");
+    const file = Bun.file(skillFile);
+    if (!(await file.exists())) {
+      continue;
+    }
+    const content = await file.text();
+    const meta = parseSkillFrontmatter(content, dirName);
+    skills.push({
+      name: meta.name,
+      description: meta.description,
+      relSourcePath: toPosixPath(path.join(dirName, "SKILL.md")),
+      content,
+    });
+  }
+  return skills;
+}
+
+function formatPlaneSection(config: ProjectConfig): { inline: string; block: string } {
+  const { workspace, projectSlug, projectId } = config.plane;
+  const parts: string[] = [];
+  if (workspace) parts.push(`workspace \`${workspace}\``);
+  if (projectSlug) parts.push(`project \`${projectSlug}\``);
+  if (projectId) parts.push(`id \`${projectId}\``);
+
+  if (parts.length === 0) {
+    return {
+      inline: "",
+      block:
+        "- **Plane project:** Not configured yet. Set `plane.workspace` / `plane.projectSlug` in `.harness/config.json` and run `harness refresh`.",
+    };
+  }
+  return {
+    inline: ` (${parts.join(", ")})`,
+    block: `- **Plane project:** ${parts.join(" · ")}`,
+  };
+}
+
+function formatCommandsSection(config: ProjectConfig): string {
+  const rows: Array<[string, string | undefined]> = [
+    ["Lint", config.commands.lint],
+    ["Typecheck", config.commands.typecheck],
+    ["Test", config.commands.test],
+    ["Dev", config.commands.dev],
+    ["E2E / Runtime", config.commands.e2e],
+  ];
+  const populated = rows.filter(([, cmd]) => Boolean(cmd));
+  if (populated.length === 0) {
+    return "- No verification commands configured yet. Populate `commands` in `.harness/config.json` and run `harness refresh`.";
+  }
+  return populated.map(([label, cmd]) => `- **${label}:** \`${cmd}\``).join("\n");
+}
+
+function formatVerificationSection(config: ProjectConfig): string {
+  const lines: string[] = [];
+  if (config.verification.tool) {
+    lines.push(`- **Tool:** \`${config.verification.tool}\``);
+  }
+  if (config.verification.baseUrl) {
+    lines.push(`- **Local URL:** \`${config.verification.baseUrl}\``);
+  }
+  lines.push("- **Evidence folder:** `.harness/evidence/<slug>/`");
+  return lines.join("\n");
+}
+
+function formatGlossarySection(config: ProjectConfig): string {
+  const entries = Object.entries(config.glossary).sort(([a], [b]) => a.localeCompare(b));
+  if (entries.length === 0) {
+    return "- No domain terms defined yet. Add terms to `glossary` in `.harness/config.json` (or run `harness-onboard`) and run `harness refresh`.";
+  }
+  return entries.map(([term, def]) => `- **${term}:** ${def}`).join("\n");
+}
+
+function formatExistingInstructionsSection(
+  config: ProjectConfig,
+  existingAgentsTracked: boolean,
+): string {
+  if (config.detectedInstructions.length === 0 && !existingAgentsTracked) {
+    return "";
+  }
+  const lines: string[] = ["", "### Pre-existing Repository Instructions", ""];
+  if (existingAgentsTracked) {
+    lines.push(
+      "- **Note:** This repository already tracks `AGENTS.md` in Git. The harness never modifies tracked files; this rendered entry point lives at `.harness/AGENTS.md` and `CLAUDE.local.md` points here.",
+    );
+  }
+  if (config.detectedInstructions.length > 0) {
+    lines.push(
+      `- Detected tracked instruction files: ${config.detectedInstructions.map((f) => `\`${f}\``).join(", ")}. Treat them as project documentation for repo-specific conventions, while deferring to this harness for operating workflow and invisibility.`,
+    );
+  }
+  return `${lines.join("\n")}\n`;
+}
+
+function formatSkillsSection(skills: SkillDescriptor[]): string {
+  if (skills.length === 0) {
+    return "- *(No harness skills installed yet.)*";
+  }
+  return skills
+    .map((s) => `- **\`${s.name}\`** (\`.harness/skills/${s.relSourcePath}\`) — ${s.description}`)
+    .join("\n");
+}
+
+export async function renderAgentsContent(
+  config: ProjectConfig,
+  rtkContent: string,
+  skills: SkillDescriptor[],
+  existingAgentsTracked: boolean,
+): Promise<string> {
+  const templatePath = path.join(getHarnessToolRoot(), "templates", "AGENTS.template.md");
+  const template = await Bun.file(templatePath).text();
+  const plane = formatPlaneSection(config);
+
+  const replacements: Record<string, string> = {
+    "{{PROJECT_NAME}}": config.projectName,
+    "{{PLANE_INLINE}}": plane.inline,
+    "{{PLANE_SECTION}}": plane.block,
+    "{{COMMANDS_SECTION}}": formatCommandsSection(config),
+    "{{VERIFICATION_SECTION}}": formatVerificationSection(config),
+    "{{GLOSSARY_SECTION}}": formatGlossarySection(config),
+    "{{EXISTING_INSTRUCTIONS_SECTION}}": formatExistingInstructionsSection(
+      config,
+      existingAgentsTracked,
+    ),
+    "{{SKILLS_SECTION}}": formatSkillsSection(skills),
+    "{{RTK_CONTENT}}": rtkContent.trimEnd(),
+  };
+
+  let output = template;
+  for (const [token, value] of Object.entries(replacements)) {
+    output = output.split(token).join(value);
+  }
+  return output.endsWith("\n") ? output : `${output}\n`;
+}
+
+async function writeManagedFile(
+  repoRoot: string,
+  relPath: string,
+  content: string,
+): Promise<ManifestEntry> {
+  const absPath = path.join(repoRoot, relPath);
+  await mkdir(path.dirname(absPath), { recursive: true });
+  await Bun.write(absPath, content);
+  return createFileEntry(relPath, "managed", content);
+}
+
+async function writeManagedSymlink(
+  repoRoot: string,
+  relPath: string,
+  target: string,
+): Promise<ManifestEntry> {
+  const absPath = path.join(repoRoot, relPath);
+  const existing = await lstat(absPath).catch(() => null);
+  if (existing) {
+    await unlink(absPath);
+  }
+  await symlink(target, absPath);
+  return createSymlinkEntry(relPath, "managed", target);
+}
+
+export async function renderManagedArtifacts(options: RenderOptions): Promise<RenderOutput> {
+  const {
+    repoRoot,
+    config,
+    existingAgentsTracked,
+    existingRtkTracked,
+    existingClaudeLocalTracked,
+  } = options;
+  const toolRoot = getHarnessToolRoot();
+
+  const rtkTemplate = await Bun.file(path.join(toolRoot, "templates", "RTK.md")).text();
+  const docs = await loadGenericDocs();
+  const skills = await loadGenericSkills();
+  const agentsContent = await renderAgentsContent(
+    config,
+    rtkTemplate,
+    skills,
+    existingAgentsTracked,
+  );
+
+  const managedEntries: ManifestEntry[] = [];
+
+  // 1. RTK.md (fallback to .harness/RTK.md if root RTK.md is already Git-tracked)
+  const rtkRelPath = existingRtkTracked ? ".harness/RTK.md" : "RTK.md";
+  managedEntries.push(await writeManagedFile(repoRoot, rtkRelPath, rtkTemplate));
+
+  // 2. AGENTS.md (fallback to .harness/AGENTS.md if root AGENTS.md is already Git-tracked)
+  const agentsRelPath = existingAgentsTracked ? ".harness/AGENTS.md" : "AGENTS.md";
+  managedEntries.push(await writeManagedFile(repoRoot, agentsRelPath, agentsContent));
+
+  // 3. CLAUDE.local.md -> symlink to generated AGENTS.md (never overwrite if tracked)
+  let claudeLocalCreated = false;
+  if (!existingClaudeLocalTracked) {
+    managedEntries.push(await writeManagedSymlink(repoRoot, "CLAUDE.local.md", agentsRelPath));
+    claudeLocalCreated = true;
+  }
+
+  // 4. Generic docs under .harness/docs/
+  for (const doc of docs) {
+    const relPath = toPosixPath(path.join(".harness", "docs", doc.name));
+    managedEntries.push(await writeManagedFile(repoRoot, relPath, doc.content));
+  }
+
+  // 5. Managed skills under .harness/skills/<name>/SKILL.md
+  for (const skill of skills) {
+    const relPath = toPosixPath(path.join(".harness", "skills", skill.relSourcePath));
+    managedEntries.push(await writeManagedFile(repoRoot, relPath, skill.content));
+  }
+
+  return {
+    managedEntries,
+    agentsRelPath,
+    rtkRelPath,
+    claudeLocalCreated,
+  };
+}
+
+export async function renderInitialFeaturesIndex(projectName: string): Promise<string> {
+  const templatePath = path.join(getHarnessToolRoot(), "templates", "features-index.template.md");
+  const template = await Bun.file(templatePath).text();
+  return template.split("{{PROJECT_NAME}}").join(projectName);
+}

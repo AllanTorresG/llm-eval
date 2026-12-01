@@ -1,0 +1,22 @@
+# Harness Operating Model
+
+This file is copied into `.harness/docs/operating-model.md` as a managed reference.
+
+## Sources of Truth
+
+| Source | Owns | Never owns |
+| --- | --- | --- |
+| **Plane (official MCP)** | Scope, accepted decisions, priorities, dependencies, progress, next actions, proof of completed work | Implementation conventions |
+| **Project documentation** | Architecture, engineering contracts, conventions, deployment procedures | Execution state or progress |
+| **Project code** | Audited runtime truth | Priority or completion claims |
+| **Deterministic checks** | Every accepted convention enforceable via lint, types, tests, or fixtures | Purely semantic limits |
+| **Memory files (`AGENTS.md`, skills)** | Session routing and workflow entry points | Independent authority over project docs |
+| **`.harness/` project home** | Local config, Feature Map, Graphify graph, verification evidence, managed docs/skills | Git-tracked project history |
+
+## Non-Negotiable Rules
+
+1. **One home per topic:** Link Plane tickets to docs/features instead of duplicating prose or pasting raw transcripts.
+2. **Evidence before status changes:** Record proof (test output, screenshots, videos) before moving a Plane work item to Review/Testing/Done.
+3. **Checks over prose (Inverted Pyramid):** When a rule is violated repeatedly, encode it as a linter/type/test check with a prescriptive error message and remove existing bad copies from the codebase.
+4. **Never edit managed output directly:** Update `.harness/config.json` (or templates in the harness tool repo) and run `harness refresh`.
+5. **Invisibility:** Never stage, commit, or add `.harness/`, `AGENTS.md` (when unmanaged by repo Git), `RTK.md`, or `CLAUDE.local.md`.

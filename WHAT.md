@@ -24,16 +24,16 @@ Each source owns a specific kind of information. No single source is the univers
 - **One home per topic:** Plane work items link to the versioned documentation they govern. Never paste raw conversation transcripts into any source.
 - **Evidence before status changes:** Record proof first. A work item is only complete once its acceptance criteria are demonstrated.
 - **Checks over memory:** Whenever a convention can be enforced deterministically, encode it in a check with tests in the same change. Document only the residual semantic limits that checks cannot cover.
-- **Generic vs. project-specific:** The generic layer lives at the harness root and is referenced by absolute path through the binding. Per-project files live in the project home. Each repo's `profiles/` directory is generated via `profiles/GENERATING.md` and is never copied across projects. [docs/traceability.md](docs/traceability.md) owns the content-class rule and the extraction record.
-- **Never edit bound output:** A bound `AGENTS.md` is generated from `AGENTS.template.md` in the binding home and is disposable. To update working agreements in any bound repo, edit the source in the binding home (the template, `RTK.md`, or `llm/`) and rebind with `scaffold/llm/tools/install.ts`. Edits made directly to the bound copy are drift and will be overwritten on the next rebind.
+- **Generic vs. project-specific:** The generic layer lives in the harness tool repository (`docs/`, `templates/`, `skills/`, and future `profiles/`) and is copied or rendered into each target repo's `.harness/` directory during install/refresh. Project-specific state lives directly inside `<target-repo>/.harness/` (`config.json`, `features/`, `evidence/`, `graphify-out/`)—no external binding home is required.
+- **Never edit managed output:** Generated files tracked as `managed` in `.harness/MANIFEST.json` (such as bound `AGENTS.md`, `RTK.md`, `CLAUDE.local.md`, `.harness/docs/`, and `.harness/skills/`) are disposable rendered output. To update working agreements for a repo, edit `.harness/config.json` (project-specific) or the templates in the harness repo (generic) and run `harness refresh`. Direct edits to managed files are drift and will be overwritten byte-for-byte on the next refresh, while `owned` project files (`config.json`, `features/`, `evidence/`, `graphify-out/`) are always preserved.
 
 ## Invisibility Contract
 
-The harness lives inside bound repositories, but never inside their Git history. Every bound repo has exactly four untracked entries, hidden via `.git/info/exclude`:
+The harness lives inside bound repositories, but never inside their Git history. Every bound repo has at most four untracked entries, hidden via its Git exclude file (`git rev-parse --git-path info/exclude`, which supports both standard repositories and Git worktrees):
 
-- `AGENTS.md` — generated entry point that embeds `RTK.md`, so pi, Claude Code, and opencode all share the same shell discipline from one file.
-- `RTK.md` — shell discipline source.
-- `CLAUDE.local.md` — symlink for Claude Code.
-- `.harness/` — the full local install, containing docs, templates, profiles, binding docs, canonical tools, rendered per-repo configs, the knowledge graph, Graphify, the feature map, and `MANIFEST.json` (which tracks every installed file).
+- `AGENTS.md` — generated entry point that embeds `RTK.md`, so pi, Claude Code, and opencode all share the same shell discipline and workflow pointers from one file. *(If a target repo already tracks `AGENTS.md` in Git, the harness never modifies the tracked file; it renders `.harness/AGENTS.md` instead and points `CLAUDE.local.md` to it.)*
+- `RTK.md` — shell discipline source (likewise never overwritten if already tracked in Git).
+- `CLAUDE.local.md` — symlink for Claude Code pointing to the generated `AGENTS.md`.
+- `.harness/` — the local project home, containing `MANIFEST.json` (tracking every `managed` and `owned` file with SHA-256 checksums), `config.json`, managed `docs/` and `skills/`, the Feature Map (`features/`), runtime verification `evidence/`, and the deterministic Graphify output (`graphify-out/`).
 
-Because this install is rendered output from the generic layer and the curated project home, refreshing it resets any drift byte-for-byte without touching files outside `MANIFEST.json`. The harness never commits, stages, or modifies tracked project files.
+Because managed files are deterministically rendered from the generic layer and `.harness/config.json`, running `harness refresh` resets any drift byte-for-byte without touching `owned` files or anything outside `MANIFEST.json`. The harness never commits, stages, or modifies tracked project files.
