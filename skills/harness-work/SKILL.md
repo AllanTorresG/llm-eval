@@ -10,7 +10,7 @@ Follow this exact sequence for features, bug fixes, and refactors to minimize va
 ## Steps
 
 1. **Read the issue from Linear**
-   - Fetch the issue (e.g. `WFM2-123`), its description and acceptance criteria, relations/dependencies, and comments via the official Linear MCP (`get_issue` + `list_comments`; `extract_images` for embedded screenshots).
+   - Fetch the issue (e.g. `WFM2-123`), its description and acceptance criteria, relations/dependencies, and comments via the official Linear MCP (`get_issue` + `list_comments`; `extract_images` for embedded screenshots)—or fall back to the Linear CLI or REST/GraphQL API if the MCP cannot be installed.
    - Never assume scope from code or docs alone—Linear owns scope and status.
    - If there is no issue (`NOTICKET` work), confirm scope with the human and record it in the feature file instead.
 

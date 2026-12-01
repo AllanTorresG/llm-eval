@@ -26,6 +26,7 @@ Each source owns a specific kind of information. No single source is the univers
 - **Checks over memory:** Whenever a convention can be enforced deterministically, encode it in a check with tests in the same change. Document only the residual semantic limits that checks cannot cover.
 - **Generic vs. project-specific:** The generic layer lives in the harness tool repository (`docs/`, `templates/`, `skills/`, and future `profiles/`) and is copied or rendered into each target repo's `.harness/` directory during install/refresh. Project-specific state lives directly inside `<target-repo>/.harness/` (`config.json`, `features/`, `evidence/`, `graphify-out/`)—no external binding home is required.
 - **Never edit managed output:** Generated files tracked as `managed` in `.harness/MANIFEST.json` (such as bound `AGENTS.md`, `RTK.md`, `CLAUDE.local.md`, `.harness/docs/`, and `.harness/skills/`) are disposable rendered output. To update working agreements for a repo, edit `.harness/config.json` (project-specific) or the templates in the harness repo (generic) and run `harness refresh`. Direct edits to managed files are drift and will be overwritten byte-for-byte on the next refresh, while `owned` project files (`config.json`, `features/`, `evidence/`, `graphify-out/`) are always preserved.
+- **MCP fallback (CLI / REST API):** If an MCP server cannot be installed or is unavailable in the environment, use the service's CLI or REST API—whichever is available—instead of blocking on MCP setup.
 
 ## Invisibility Contract
 

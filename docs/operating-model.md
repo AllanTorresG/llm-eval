@@ -20,3 +20,4 @@ This file is copied into `.harness/docs/operating-model.md` as a managed referen
 3. **Checks over prose (Inverted Pyramid):** When a rule is violated repeatedly, encode it as a linter/type/test check with a prescriptive error message and remove existing bad copies from the codebase.
 4. **Never edit managed output directly:** Update `.harness/config.json` (or templates in the harness tool repo) and run `harness refresh`.
 5. **Invisibility:** Never stage, commit, or add `.harness/`, `AGENTS.md` (when unmanaged by repo Git), `RTK.md`, or `CLAUDE.local.md`.
+6. **MCP fallback (CLI / REST API):** If an MCP server cannot be installed or is unavailable, use the service's CLI or REST API—whichever is available—instead of blocking on MCP setup.
