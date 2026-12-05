@@ -6,6 +6,14 @@ A lean, invisible **agent harness** designed to orient AI coding agents determin
 
 AI coding agents are inherently non-deterministic and tend to replicate existing codebase patterns—even bad ones—over written prose rules. This project provides a portable harness and minimal skill set to constrain and guide agentic software development through deterministic mechanisms instead of relying on agent memory.
 
+## Pair Programming Model
+
+This harness treats the human and the AI agent as **a single pair programming pair** sharing one workstation. Every skill is a protocol of that pair, built on three rules:
+
+- **Driver / navigator roles:** One side drives (writes code), the other navigates (reviews, asks questions, thinks strategy). The default is agent-drives, but the human can take the wheel at any point—"I write, you review"—and the agent switches to reviewer-only mode.
+- **Plan before code:** After aligning on *what* and *how*, the agent shares a brief change plan (files, order, approach) and gets a quick human ok before writing any code.
+- **Intermediate checkpoints:** Work is never a black box between alignment and commit. The agent surfaces failing tests for review before implementing, keeping the human in the loop at the cheapest point to change direction.
+
 ## Core Principles
 
 - **Checks over prose (Inverted Pyramid):** Accepted conventions are encoded as deterministic static checks (linters, types, tests) and runtime verification (screenshots, videos, and execution evidence) rather than relying on markdown rules alone.

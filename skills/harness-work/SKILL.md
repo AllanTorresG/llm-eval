@@ -18,12 +18,15 @@ Follow this exact sequence for features, bug fixes, and refactors to minimize va
    - Read the matching `.harness/features/<slug>.md` entry to confirm business rules and verification criteria.
    - Query `.harness/graphify-out/graph.json` via the CLI (`graphify query "<q>" --graph .harness/graphify-out/graph.json --budget 1500`, `graphify explain "<node>" --graph ...`, `graphify affected "<node>" --graph ...`) to trace impacted modules before editing files—never load raw `graph.json` with `cat`/`python`.
 
-3. **Align on *what* and *how***
+3. **Align on *what* and *how*, then agree on a change plan**
    - Ask the human pointed, concrete questions about ambiguities, edge cases, API shape, or architectural trade-offs until both sides agree on **what** to build and **how**.
+   - Before writing any code, share a **brief change plan** with the human: files to touch, order of changes, and approach. Proceed only after a quick human ok.
    - If decisions or requirements shift during alignment or implementation, post a concise decision comment on the Linear issue (`save_comment`) (never paste raw conversation transcripts).
 
-4. **Develop using TDD**
+4. **Develop using TDD with intermediate checkpoints**
    - Write or update failing tests **first** so API design, invariants, and assumptions surface where changes are cheapest.
+   - **Checkpoint (red):** Share the failing tests with the human for review—this is the cheapest point to change direction—and continue to implementation only after their review.
+   - **Role rotation:** The human may take the driver role at any point ("I write, you review"): stop editing and switch to reviewing, suggesting, and running checks. Default mode remains agent-drives.
    - Implement the minimal, clean change that makes the tests pass, matching healthy codebase patterns.
    - Run all relevant deterministic checks configured under `commands` in `.harness/config.json`.
 
