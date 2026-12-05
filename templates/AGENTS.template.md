@@ -56,7 +56,7 @@ The canonical Graphify directory is `.harness/graphify-out/`. Always pass `--gra
 2. **Checks over prose (Inverted Pyramid):** If a convention is violated repeatedly, encode it as a linter/type/test check with a prescriptive error message and remove existing bad copies—do not just add prose rules.
 3. **TDD:** Write or update failing tests first so API design and business rules surface early.
 4. **Evidence before Linear status changes:** Capture runtime/visual proof under `.harness/evidence/<slug>/` and comment on the Linear issue before moving status.
-5. **Human-approved commits only:** Propose small, reversible commits and wait for explicit approval. Never stage or commit `.harness/`, `AGENTS.md`, `RTK.md`, `CLAUDE.local.md`, or the `.claude/skills/harness-*` links.
+5. **Human-approved commits only:** Propose small, reversible commits and wait for explicit approval. Never stage or commit `.harness/`, `AGENTS.md`, `RTK.md`, `CLAUDE.local.md`, or the `.claude/skills/harness-*` and `.agents/skills/harness-*` links.
 6. **MCP fallback (CLI / REST API):** If an MCP server cannot be installed or is unavailable, use the service's CLI or REST API—whichever is available.
 
 {{RTK_CONTENT}}

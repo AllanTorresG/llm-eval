@@ -56,7 +56,7 @@ install  →  harness-onboard  →  harness-prework  →  harness-work  →  (op
 
 ## Skills
 
-The harness ships four skills covering the full session lifecycle:
+The harness ships four skills covering the full session lifecycle. They are installed as real files under `.harness/skills/` and exposed via managed symlinks to both Claude Code (`.claude/skills/`) and Agent Skills spec agents like pi and opencode (`.agents/skills/`):
 
 | Skill | Description |
 | --- | --- |

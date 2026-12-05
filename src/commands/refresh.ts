@@ -4,11 +4,7 @@ import { isTracked, resolveExcludePath, resolveGitRoot, upsertExcludeBlock } fro
 import { type GraphifyRunOptions, runGraphify } from "../lib/graphify.ts";
 import { createFileEntry, readManifest, writeManifest } from "../lib/manifest.ts";
 import { getHarnessToolRoot, getHarnessVersion } from "../lib/paths.ts";
-import {
-  planClaudeSkillLinks,
-  pruneEmptyClaudeDirs,
-  renderManagedArtifacts,
-} from "../lib/renderer.ts";
+import { planSkillLinks, pruneEmptySkillDirs, renderManagedArtifacts } from "../lib/renderer.ts";
 import {
   CONFIG_REL_PATH,
   FEATURES_INDEX_REL_PATH,
@@ -62,8 +58,8 @@ export async function runRefresh(options: RefreshOptions): Promise<RefreshResult
   if (!existingRtkTracked) excludeEntries.push("/RTK.md");
   if (!existingClaudeLocalTracked) excludeEntries.push("/CLAUDE.local.md");
   excludeEntries.push("/.harness/");
-  const claudeSkillLinks = await planClaudeSkillLinks(repoRoot);
-  for (const link of claudeSkillLinks) excludeEntries.push(`/${link}`);
+  const skillLinks = await planSkillLinks(repoRoot);
+  for (const link of skillLinks) excludeEntries.push(`/${link}`);
   await upsertExcludeBlock(await resolveExcludePath(repoRoot), excludeEntries);
 
   // Re-render all managed artifacts
@@ -73,7 +69,7 @@ export async function runRefresh(options: RefreshOptions): Promise<RefreshResult
     existingAgentsTracked,
     existingRtkTracked,
     existingClaudeLocalTracked,
-    claudeSkillLinks,
+    skillLinks,
   });
 
   // Remove stale managed files that are no longer emitted by current templates
@@ -91,7 +87,7 @@ export async function runRefresh(options: RefreshOptions): Promise<RefreshResult
       }
     }
   }
-  await pruneEmptyClaudeDirs(repoRoot);
+  await pruneEmptySkillDirs(repoRoot);
 
   // Recompute owned entries (preserved untouched on disk)
   const ownedEntries: ManifestEntry[] = [
