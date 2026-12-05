@@ -13,6 +13,7 @@ This harness treats the human and the AI agent as **a single pair programming pa
 - **Driver / navigator roles:** One side drives (writes code), the other navigates (reviews, asks questions, thinks strategy). The default is agent-drives, but the human can take the wheel at any point—"I write, you review"—and the agent switches to reviewer-only mode.
 - **Plan before code:** After aligning on *what* and *how*, the agent shares a brief change plan (files, order, approach) and gets a quick human ok before writing any code.
 - **Intermediate checkpoints:** Work is never a black box between alignment and commit. The agent surfaces failing tests for review before implementing, keeping the human in the loop at the cheapest point to change direction.
+- **Evidence coupling (TDD for evidence):** Just as TDD couples design decisions to tests, every acceptance criterion gets a stable id (`AC-<n>`) that both its test and its captured evidence reference. Evidence is recorded by the tool (`harness evidence capture`), never narrated by the agent, and the closing recap is rendered from the evidence manifest and `harness doctor`—so every ✔ traces to a mechanical check, and phantom evidence fails the audit.
 
 ## Core Principles
 
@@ -74,7 +75,7 @@ The harness ships four skills covering the full session lifecycle. They are inst
 | --- | --- |
 | `harness-onboard` | Complete initial project onboarding after installing the harness—populate glossary, Linear config, initial Feature Map, and verify Graphify and deterministic checks. |
 | `harness-prework` | Pre-work gate before writing code—verify Feature Map and Graphify freshness, and capture business rules for new features before implementation starts. |
-| `harness-work` | Standard In-work execution loop—read the Linear issue, cross-reference Feature Map and Graphify, align on what and how, develop with TDD, capture evidence, update Linear, and commit only with approval. |
+| `harness-work` | Standard In-work execution loop—read the issue from the tracker, cross-reference Feature Map and Graphify, align on what and how, develop with TDD, capture `AC-<n>`-coupled evidence via the CLI, close with a doctor-rendered delivery manifest, and commit only with approval. |
 | `harness-audit` | Optional Post-work session audit—review broken rules or recurring agent mistakes and encode them into deterministic lint/type/test checks while removing bad codebase copies. |
 
 ## Documentation
