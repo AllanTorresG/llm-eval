@@ -39,9 +39,16 @@ export function buildDefaultConfig(
     schemaVersion: 1,
     projectName: existing?.projectName ?? scan.projectName,
     languages: existing?.languages ?? [],
-    linear: {
-      teams: existing?.linear.teams ? [...existing.linear.teams] : [],
-      project: existing?.linear.project,
+    tracker: {
+      provider: existing?.tracker.provider,
+      interface: existing?.tracker.interface,
+      workspace: existing?.tracker.workspace,
+      project: existing?.tracker.project,
+      teams: existing?.tracker.teams ? [...existing.tracker.teams] : [],
+      baseUrl: existing?.tracker.baseUrl,
+      authEnv: existing?.tracker.authEnv ? [...existing.tracker.authEnv] : [],
+      operations: existing?.tracker.operations ? { ...existing.tracker.operations } : {},
+      notes: existing?.tracker.notes,
     },
     commands: existing?.commands ? { ...existing.commands } : {},
     verification: {
@@ -95,12 +102,71 @@ export async function runOnboardingInterview(
     );
     const languages = languagesRaw ? parseCommaList(languagesRaw) : [];
 
-    const linearTeamsRaw = await ask(
-      "Linear team keys (comma-separated, e.g. WFM2, PAY; optional)",
-      defaults.linear.teams.join(", ") || undefined,
+    const trackerProvider = await ask(
+      "Issue tracker provider (e.g. plane, linear, jira, github-issues; optional)",
+      defaults.tracker.provider,
     );
-    const linearTeams = linearTeamsRaw ? parseCommaList(linearTeamsRaw) : [];
-    const linearProject = await ask("Linear project (optional)", defaults.linear.project);
+    let trackerInterface = defaults.tracker.interface;
+    let trackerWorkspace = defaults.tracker.workspace;
+    let trackerProject = defaults.tracker.project;
+    let trackerTeams = defaults.tracker.teams;
+    let trackerBaseUrl = defaults.tracker.baseUrl;
+    let trackerAuthEnv = defaults.tracker.authEnv;
+    let trackerOperations = defaults.tracker.operations;
+    let trackerNotes = defaults.tracker.notes;
+
+    const hasExistingTracker = Boolean(
+      defaults.tracker.provider ||
+        defaults.tracker.interface ||
+        defaults.tracker.workspace ||
+        defaults.tracker.project ||
+        defaults.tracker.teams.length > 0 ||
+        Object.keys(defaults.tracker.operations).length > 0 ||
+        defaults.tracker.notes,
+    );
+
+    if (trackerProvider || hasExistingTracker) {
+      trackerInterface = await ask(
+        "Tracker access interface (mcp, cli, rest, http, graphql; optional)",
+        defaults.tracker.interface,
+      );
+      trackerWorkspace = await ask("Tracker workspace/org (optional)", defaults.tracker.workspace);
+      trackerProject = await ask("Tracker project/repo/board (optional)", defaults.tracker.project);
+      const trackerTeamsRaw = await ask(
+        "Tracker team keys/prefixes (comma-separated, e.g. WFM2, PAY; optional)",
+        defaults.tracker.teams.join(", ") || undefined,
+      );
+      trackerTeams = trackerTeamsRaw ? parseCommaList(trackerTeamsRaw) : [];
+
+      trackerBaseUrl = await ask(
+        "Tracker base URL (optional, for self-hosted or REST/HTTP APIs)",
+        defaults.tracker.baseUrl,
+      );
+      const trackerAuthEnvRaw = await ask(
+        "Tracker auth env var names (comma-separated, e.g. PLANE_API_KEY; never secrets; optional)",
+        defaults.tracker.authEnv.join(", ") || undefined,
+      );
+      trackerAuthEnv = trackerAuthEnvRaw ? parseCommaList(trackerAuthEnvRaw) : [];
+
+      const defaultOpsPreview = Object.entries(defaults.tracker.operations)
+        .map(([k, v]) => `${k}=${v}`)
+        .join(", ");
+      const trackerOpsRaw = await ask(
+        "Tracker operations for non-MCP/custom access (name=command/template, comma-separated, e.g. read=gh issue view <id>; optional)",
+        defaultOpsPreview || undefined,
+      );
+      trackerOperations =
+        trackerOpsRaw && trackerOpsRaw !== defaultOpsPreview
+          ? { ...defaults.tracker.operations, ...parseKeyValuePairs(trackerOpsRaw) }
+          : trackerOpsRaw
+            ? defaults.tracker.operations
+            : {};
+
+      trackerNotes = await ask(
+        "Tracker usage notes (how to read, comment, and transition issues; optional)",
+        defaults.tracker.notes,
+      );
+    }
 
     const defaultCommandsPreview = Object.entries(defaults.commands)
       .map(([k, v]) => `${k}=${v}`)
@@ -139,9 +205,16 @@ export async function runOnboardingInterview(
       schemaVersion: 1,
       projectName,
       languages,
-      linear: {
-        teams: linearTeams,
-        project: linearProject,
+      tracker: {
+        provider: trackerProvider,
+        interface: trackerInterface,
+        workspace: trackerWorkspace,
+        project: trackerProject,
+        teams: trackerTeams,
+        baseUrl: trackerBaseUrl,
+        authEnv: trackerAuthEnv,
+        operations: trackerOperations,
+        notes: trackerNotes,
       },
       commands,
       verification: {

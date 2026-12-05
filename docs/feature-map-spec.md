@@ -16,7 +16,7 @@ The **Feature Map** lives in `.harness/features/` and gives coding agents a huma
 2. **Entry Points & Reachability:** Exact URLs, CLI commands, API routes, or UI navigation steps to reach the feature.
 3. **Business Rules & Invariants:** Domain rules that must always hold, edge cases, and explicit non-goals.
 4. **Code Anchors:** Key files/symbols (verified with Graphify) so the agent avoids guessing where logic lives.
-5. **Verification Criteria & Evidence:** Concrete checks proving the feature works, plus relative links to latest screenshots/videos/logs under `.harness/evidence/<feature-slug>/`.
+5. **Verification Criteria & Evidence:** Concrete checks proving the feature works, each with a **stable acceptance-criterion id** (`AC-1`, `AC-2`, …) so tests and evidence can be coupled to it mechanically. Evidence is linked via `harness evidence capture <slug> <AC-n> -- <command>` (see `.harness/docs/evidence-spec.md`); never link an artifact that the capture tool did not write or register.
 
 ## Update Rules
 

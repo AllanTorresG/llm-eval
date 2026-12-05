@@ -26,6 +26,7 @@ Run this stage **before** modifying any production or test code. Assumes the har
    - If the task introduces a **new feature** or changes business rules:
      - Ask the human to explain the business logic, user entry points, invariants, edge cases, and what visual or executable proof demonstrates completion.
      - Draft or update `.harness/features/<slug>.md` and `.harness/features/INDEX.md` using `.harness/docs/feature-map-spec.md`.
+     - Give each acceptance criterion a **stable id** (`AC-1`, `AC-2`, …): its future test and its future evidence capture both reference that id, which is how `harness doctor` later verifies the coupling.
      - Confirm the updated feature entry with the human before starting implementation.
 
 4. **Gate check before moving to `harness-work`**

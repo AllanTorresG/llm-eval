@@ -10,7 +10,7 @@ This file routes coding agents (`Claude Code`, `pi`, `opencode`) to the local ha
 
 | Concern | Authoritative Source |
 | --- | --- |
-| Scope, priorities, decisions, status, proof | **Linear (official MCP)**{{LINEAR_INLINE}} |
+| Scope, priorities, decisions, status, proof | **Issue Tracker**{{TRACKER_INLINE}} |
 | Business behavior & verification criteria | **Feature Map** (`.harness/features/INDEX.md`) |
 | Code structure & impact analysis | **Graphify** (`.harness/graphify-out/graph.json`) |
 | Engineering contracts & conventions | **Project documentation** + **deterministic checks** |
@@ -19,9 +19,13 @@ This file routes coding agents (`Claude Code`, `pi`, `opencode`) to the local ha
 
 ## Project Configuration
 
-{{LINEAR_SECTION}}
+{{TRACKER_SECTION}}
 {{LANGUAGES_SECTION}}
 - **Local config & structural scan:** `.harness/config.json` (curated), `.harness/scan.json` (raw repo files, dirs, dot-directories, and extension counts)
+
+### Issue Tracker Access
+
+{{TRACKER_ACCESS_SECTION}}
 
 ### Deterministic Checks & Commands
 
@@ -55,8 +59,8 @@ The canonical Graphify directory is `.harness/graphify-out/`. Always pass `--gra
 1. **Pre-work first:** Confirm `.harness/features/` and `.harness/graphify-out/graph.json` are fresh before editing code.
 2. **Checks over prose (Inverted Pyramid):** If a convention is violated repeatedly, encode it as a linter/type/test check with a prescriptive error message and remove existing bad copies—do not just add prose rules.
 3. **TDD:** Write or update failing tests first so API design and business rules surface early.
-4. **Evidence before Linear status changes:** Capture runtime/visual proof under `.harness/evidence/<slug>/` and comment on the Linear issue before moving status.
+4. **Evidence before status changes:** Capture runtime/visual proof with `harness evidence capture <slug> AC-<n> -- <command>` (manifest written by the tool; `harness doctor` verifies every declared AC has passing, non-stale evidence and that every linked artifact exists), and comment on the tracker before moving status.
 5. **Human-approved commits only:** Propose small, reversible commits and wait for explicit approval. Never stage or commit `.harness/`, `AGENTS.md`, `RTK.md`, `CLAUDE.local.md`, or the `.claude/skills/harness-*` and `.agents/skills/harness-*` links.
-6. **MCP fallback (CLI / REST API):** If an MCP server cannot be installed or is unavailable, use the service's CLI or REST API—whichever is available.
+6. **Tracker access (MCP, CLI, or HTTP/REST):** Follow the **Issue Tracker Access** section above (from `tracker` in `.harness/config.json`). If an MCP server is not exposed or unavailable, use the configured CLI, REST/HTTP, or GraphQL commands/notes instead of blocking on MCP setup.
 
 {{RTK_CONTENT}}

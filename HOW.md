@@ -73,14 +73,14 @@ Assumes the harness is already installed. Before writing code, confirm the featu
 
 A typical flow (applicable to features, bugs, and refactors alike):
 
-1. Read the issue from Linear via the MCP.
+1. Read the issue from the repo's configured issue tracker (Plane, Linear, Jira, GitHub Issues, etc.) using its configured interface (MCP, CLI, or HTTP/REST).
 2. Cross-reference the ticket against the feature map, using Graphify for code context when needed.
 3. Ask the user pointed questions until both sides agree on *what* to build and, more importantly, *how*.
 4. Follow the same process every time. If a rule gets broken, tell the human so they can decide whether to turn it into a lint rule.
-5. Comment on the Linear issue whenever decisions or requirements shift, keeping full traceability.
+5. Comment on the tracker issue whenever decisions or requirements shift, keeping full traceability.
 6. Use TDD so API design, business rules, and assumptions show up in tests first—tests are far cheaper to change than production code.
 7. Capture verification evidence as needed, especially screenshots and videos for UI changes.
-8. Move the issue across its Linear workflow statuses (Todo, In Review, Testing, Done, etc.).
+8. Move the issue across the tracker's workflow statuses (checking actual project/team statuses rather than assuming names).
 9. Commit only with human approval, keeping commits small, frequent, and easy to roll back.
 
 ### Post-work

@@ -95,22 +95,84 @@ export async function loadGenericSkills(): Promise<SkillDescriptor[]> {
   return skills;
 }
 
-function formatLinearSection(config: ProjectConfig): { inline: string; block: string } {
-  const { teams, project } = config.linear;
-  const parts: string[] = [];
-  if (teams.length > 0) parts.push(`teams ${teams.map((t) => `\`${t}\``).join(", ")}`);
-  if (project) parts.push(`project \`${project}\``);
+function formatTrackerSections(config: ProjectConfig): {
+  inline: string;
+  block: string;
+  access: string;
+} {
+  const {
+    provider,
+    interface: iface,
+    workspace,
+    project,
+    teams,
+    baseUrl,
+    authEnv,
+    operations,
+    notes,
+  } = config.tracker;
+  const scopeParts: string[] = [];
+  if (workspace) scopeParts.push(`workspace \`${workspace}\``);
+  if (project) scopeParts.push(`project \`${project}\``);
+  if (teams.length > 0) scopeParts.push(`teams ${teams.map((t) => `\`${t}\``).join(", ")}`);
 
-  if (parts.length === 0) {
+  const headerParts: string[] = [];
+  if (provider) headerParts.push(provider);
+  if (iface) headerParts.push(`via \`${iface}\``);
+  const summaryParts = [...(headerParts.length > 0 ? [headerParts.join(" ")] : []), ...scopeParts];
+
+  const operationEntries = Object.entries(operations).sort(([a], [b]) => a.localeCompare(b));
+  const hasAny =
+    summaryParts.length > 0 ||
+    Boolean(baseUrl) ||
+    authEnv.length > 0 ||
+    operationEntries.length > 0 ||
+    Boolean(notes);
+
+  if (!hasAny) {
     return {
       inline: "",
       block:
-        "- **Linear:** Not configured yet. Set `linear.teams` (and optionally `linear.project`) in `.harness/config.json` and run `harness refresh`.",
+        "- **Issue tracker:** Not configured yet. Set `tracker` in `.harness/config.json` (provider, interface, scope, and—for non-MCP tools—operations/notes) and run `harness refresh`.",
+      access:
+        "- No issue tracker configured yet. Run `harness-onboard` or populate `tracker` in `.harness/config.json` (supports any tracker—Plane, Linear, Jira, GitHub Issues, etc.—via MCP, CLI, REST/HTTP, or GraphQL).",
     };
   }
+
+  const accessLines: string[] = [];
+  if (provider || iface) {
+    const label = provider ?? "Custom tracker";
+    accessLines.push(
+      iface ? `- **Provider / interface:** ${label} (\`${iface}\`)` : `- **Provider:** ${label}`,
+    );
+  }
+  if (scopeParts.length > 0) {
+    accessLines.push(`- **Scope:** ${scopeParts.join(" · ")}`);
+  }
+  if (baseUrl) {
+    accessLines.push(`- **Base URL:** \`${baseUrl}\``);
+  }
+  if (authEnv.length > 0) {
+    accessLines.push(
+      `- **Auth env vars:** ${authEnv.map((e) => `\`${e}\``).join(", ")} *(read from environment; never commit secrets)*`,
+    );
+  }
+  for (const [opName, opCmd] of operationEntries) {
+    accessLines.push(`- **Operation \`${opName}\`:** \`${opCmd}\``);
+  }
+  if (notes) {
+    accessLines.push(`- **Usage notes:** ${notes}`);
+  }
+  if (iface && iface.toLowerCase() !== "mcp" && operationEntries.length === 0 && !notes) {
+    accessLines.push(
+      `- **Action needed:** Interface \`${iface}\` is non-MCP; add \`tracker.operations\` or \`tracker.notes\` in \`.harness/config.json\` so agents know exactly how to read, comment, and transition issues.`,
+    );
+  }
+
   return {
-    inline: ` (${parts.join(", ")})`,
-    block: `- **Linear:** ${parts.join(" · ")}`,
+    inline: summaryParts.length > 0 ? ` (${summaryParts.join(" · ")})` : "",
+    block: `- **Issue tracker:** ${summaryParts.length > 0 ? summaryParts.join(" · ") : "Configured (see Issue Tracker Access below)"}`,
+    access: accessLines.join("\n"),
   };
 }
 
@@ -182,7 +244,7 @@ export async function renderAgentsContent(
 ): Promise<string> {
   const templatePath = path.join(getHarnessToolRoot(), "templates", "AGENTS.template.md");
   const template = await Bun.file(templatePath).text();
-  const linear = formatLinearSection(config);
+  const tracker = formatTrackerSections(config);
 
   const languagesSection =
     config.languages.length > 0
@@ -191,8 +253,9 @@ export async function renderAgentsContent(
 
   const replacements: Record<string, string> = {
     "{{PROJECT_NAME}}": config.projectName,
-    "{{LINEAR_INLINE}}": linear.inline,
-    "{{LINEAR_SECTION}}": linear.block,
+    "{{TRACKER_INLINE}}": tracker.inline,
+    "{{TRACKER_SECTION}}": tracker.block,
+    "{{TRACKER_ACCESS_SECTION}}": tracker.access,
     "{{LANGUAGES_SECTION}}": languagesSection,
     "{{COMMANDS_SECTION}}": formatCommandsSection(config),
     "{{VERIFICATION_SECTION}}": formatVerificationSection(config),
