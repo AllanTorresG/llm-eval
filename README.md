@@ -40,6 +40,17 @@ bun run src/cli.ts doctor /path/to/target-repo
 bun run src/cli.ts uninstall /path/to/target-repo [--purge]
 ```
 
+## Skills
+
+The harness ships four skills covering the full session lifecycle:
+
+| Skill | Description |
+| --- | --- |
+| `harness-onboard` | Complete initial project onboarding after installing the harness—populate glossary, Linear config, initial Feature Map, and verify Graphify and deterministic checks. |
+| `harness-prework` | Pre-work gate before writing code—verify Feature Map and Graphify freshness, and capture business rules for new features before implementation starts. |
+| `harness-work` | Standard In-work execution loop—read the Linear issue, cross-reference Feature Map and Graphify, align on what and how, develop with TDD, capture evidence, update Linear, and commit only with approval. |
+| `harness-audit` | Optional Post-work session audit—review broken rules or recurring agent mistakes and encode them into deterministic lint/type/test checks while removing bad codebase copies. |
+
 ## Documentation
 
 | Document | Purpose |
