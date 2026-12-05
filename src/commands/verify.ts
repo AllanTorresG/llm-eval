@@ -56,7 +56,9 @@ export async function runVerify(targetDir: string): Promise<VerifyResult> {
   const claudeEntry = manifest.entries.find((e) => e.path === "CLAUDE.local.md");
   if (claudeEntry) rootPathsToIgnore.push("CLAUDE.local.md");
   for (const entry of manifest.entries) {
-    if (entry.path.startsWith(".claude/")) rootPathsToIgnore.push(entry.path);
+    if (entry.path.startsWith(".claude/") || entry.path.startsWith(".agents/")) {
+      rootPathsToIgnore.push(entry.path);
+    }
   }
 
   const notIgnored: string[] = [];

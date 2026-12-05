@@ -117,6 +117,12 @@ export const FEATURES_INDEX_REL_PATH = ".harness/features/INDEX.md";
 /** Claude Code skill discovery dir; harness skills are linked here as managed symlinks. */
 export const CLAUDE_SKILLS_REL_DIR = ".claude/skills";
 
+/** Agent Skills spec discovery dir (pi, opencode, and other spec-compatible agents). */
+export const AGENTS_SKILLS_REL_DIR = ".agents/skills";
+
+/** Every repo-relative skill discovery dir the harness links skills into. */
+export const SKILL_LINK_DIRS = [CLAUDE_SKILLS_REL_DIR, AGENTS_SKILLS_REL_DIR] as const;
+
 export const EXCLUDE_MARKER_START = "# >>> llm-harness >>>";
 export const EXCLUDE_MARKER_END = "# <<< llm-harness <<<";
 

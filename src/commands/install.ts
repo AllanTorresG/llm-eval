@@ -6,7 +6,7 @@ import { runOnboardingInterview } from "../lib/interview.ts";
 import { createFileEntry, readManifest, writeManifest } from "../lib/manifest.ts";
 import { getHarnessToolRoot, getHarnessVersion } from "../lib/paths.ts";
 import {
-  planClaudeSkillLinks,
+  planSkillLinks,
   renderInitialFeaturesIndex,
   renderManagedArtifacts,
 } from "../lib/renderer.ts";
@@ -44,14 +44,14 @@ function buildExcludeEntries(flags: {
   existingAgentsTracked: boolean;
   existingRtkTracked: boolean;
   existingClaudeLocalTracked: boolean;
-  claudeSkillLinks: string[];
+  skillLinks: string[];
 }): string[] {
   const entries: string[] = [];
   if (!flags.existingAgentsTracked) entries.push("/AGENTS.md");
   if (!flags.existingRtkTracked) entries.push("/RTK.md");
   if (!flags.existingClaudeLocalTracked) entries.push("/CLAUDE.local.md");
   entries.push("/.harness/");
-  for (const link of flags.claudeSkillLinks) entries.push(`/${link}`);
+  for (const link of flags.skillLinks) entries.push(`/${link}`);
   return entries;
 }
 
@@ -68,10 +68,10 @@ export async function runInstall(options: InstallOptions): Promise<InstallResult
   );
 
   // 2. Configure Git invisibility FIRST before writing any file into the repo
-  const claudeSkillLinks = await planClaudeSkillLinks(repoRoot);
+  const skillLinks = await planSkillLinks(repoRoot);
   const excludePath = await resolveExcludePath(repoRoot);
   const excludeEntries = buildExcludeEntries({
-    claudeSkillLinks,
+    skillLinks,
     existingAgentsTracked,
     existingRtkTracked,
     existingClaudeLocalTracked,
@@ -130,7 +130,7 @@ export async function runInstall(options: InstallOptions): Promise<InstallResult
     existingAgentsTracked,
     existingRtkTracked,
     existingClaudeLocalTracked,
-    claudeSkillLinks,
+    skillLinks,
   });
 
   // 6. Run Graphify deterministically into .harness/graphify-out/

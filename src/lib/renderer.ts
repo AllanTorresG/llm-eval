@@ -3,7 +3,7 @@ import path from "node:path";
 import { isTracked } from "./git.ts";
 import { createFileEntry, createSymlinkEntry } from "./manifest.ts";
 import { getHarnessToolRoot, toPosixPath } from "./paths.ts";
-import { CLAUDE_SKILLS_REL_DIR, type ManifestEntry, type ProjectConfig } from "./types.ts";
+import { type ManifestEntry, type ProjectConfig, SKILL_LINK_DIRS } from "./types.ts";
 
 export interface SkillDescriptor {
   name: string;
@@ -20,8 +20,8 @@ export interface RenderOptions {
   existingAgentsTracked: boolean;
   existingRtkTracked: boolean;
   existingClaudeLocalTracked: boolean;
-  /** `.claude/skills/<skill>` link paths that are safe to (re)create; see planClaudeSkillLinks. */
-  claudeSkillLinks: string[];
+  /** Skill link paths that are safe to (re)create; see planSkillLinks. */
+  skillLinks: string[];
 }
 
 export interface RenderOutput {
@@ -234,35 +234,38 @@ async function writeManagedSymlink(
   return createSymlinkEntry(relPath, "managed", target);
 }
 
-function claudeSkillLinkTarget(dirName: string): string {
+function skillLinkTarget(dirName: string): string {
   return `../../.harness/skills/${dirName}`;
 }
 
 /**
- * Returns the `.claude/skills/<skill>` paths the harness may own. A path is skipped when
+ * Returns the `<skill-link-dir>/<skill>` paths the harness may own across every
+ * skill discovery dir (`.claude/skills`, `.agents/skills`). A path is skipped when
  * the repo tracks it in Git or something other than the harness's own symlink sits there,
  * so team-owned skills are never touched. Call before writing the exclude block.
  */
-export async function planClaudeSkillLinks(repoRoot: string): Promise<string[]> {
+export async function planSkillLinks(repoRoot: string): Promise<string[]> {
   const skills = await loadGenericSkills();
   const links: string[] = [];
-  for (const skill of skills) {
-    const relPath = `${CLAUDE_SKILLS_REL_DIR}/${skill.dirName}`;
-    if (await isTracked(repoRoot, relPath)) continue;
-    const absPath = path.join(repoRoot, relPath);
-    const existing = await lstat(absPath).catch(() => null);
-    if (existing) {
-      if (!existing.isSymbolicLink()) continue;
-      if ((await readlink(absPath)) !== claudeSkillLinkTarget(skill.dirName)) continue;
+  for (const linkDir of SKILL_LINK_DIRS) {
+    for (const skill of skills) {
+      const relPath = `${linkDir}/${skill.dirName}`;
+      if (await isTracked(repoRoot, relPath)) continue;
+      const absPath = path.join(repoRoot, relPath);
+      const existing = await lstat(absPath).catch(() => null);
+      if (existing) {
+        if (!existing.isSymbolicLink()) continue;
+        if ((await readlink(absPath)) !== skillLinkTarget(skill.dirName)) continue;
+      }
+      links.push(relPath);
     }
-    links.push(relPath);
   }
   return links;
 }
 
-/** Removes `.claude/skills` and `.claude` if they are left empty; never removes content. */
-export async function pruneEmptyClaudeDirs(repoRoot: string): Promise<void> {
-  for (const rel of [CLAUDE_SKILLS_REL_DIR, ".claude"]) {
+/** Removes skill link dirs and their empty parents (`.claude/`, `.agents/`); never removes content. */
+export async function pruneEmptySkillDirs(repoRoot: string): Promise<void> {
+  for (const rel of [...SKILL_LINK_DIRS, ".claude", ".agents"]) {
     await rmdir(path.join(repoRoot, rel)).catch(() => undefined);
   }
 }
@@ -274,7 +277,7 @@ export async function renderManagedArtifacts(options: RenderOptions): Promise<Re
     existingAgentsTracked,
     existingRtkTracked,
     existingClaudeLocalTracked,
-    claudeSkillLinks,
+    skillLinks,
   } = options;
   const toolRoot = getHarnessToolRoot();
 
@@ -317,15 +320,18 @@ export async function renderManagedArtifacts(options: RenderOptions): Promise<Re
     managedEntries.push(await writeManagedFile(repoRoot, relPath, skill.content));
   }
 
-  // 6. Expose skills to Claude Code: .claude/skills/<skill> -> ../../.harness/skills/<skill>
-  const allowedLinks = new Set(claudeSkillLinks);
-  for (const skill of skills) {
-    const relPath = `${CLAUDE_SKILLS_REL_DIR}/${skill.dirName}`;
-    if (!allowedLinks.has(relPath)) continue;
-    await mkdir(path.join(repoRoot, CLAUDE_SKILLS_REL_DIR), { recursive: true });
-    managedEntries.push(
-      await writeManagedSymlink(repoRoot, relPath, claudeSkillLinkTarget(skill.dirName)),
-    );
+  // 6. Expose skills to skill discovery dirs (Claude Code, Agent Skills spec agents like pi):
+  //    <skill-link-dir>/<skill> -> ../../.harness/skills/<skill>
+  const allowedLinks = new Set(skillLinks);
+  for (const linkDir of SKILL_LINK_DIRS) {
+    for (const skill of skills) {
+      const relPath = `${linkDir}/${skill.dirName}`;
+      if (!allowedLinks.has(relPath)) continue;
+      await mkdir(path.join(repoRoot, linkDir), { recursive: true });
+      managedEntries.push(
+        await writeManagedSymlink(repoRoot, relPath, skillLinkTarget(skill.dirName)),
+      );
+    }
   }
 
   return {

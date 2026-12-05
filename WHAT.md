@@ -30,12 +30,12 @@ Each source owns a specific kind of information. No single source is the univers
 
 ## Invisibility Contract
 
-The harness lives inside bound repositories, but never inside their Git history. Every bound repo has at most five kinds of untracked entries, hidden via its Git exclude file (`git rev-parse --git-path info/exclude`, which supports both standard repositories and Git worktrees):
+The harness lives inside bound repositories, but never inside their Git history. Every bound repo has at most six kinds of untracked entries, hidden via its Git exclude file (`git rev-parse --git-path info/exclude`, which supports both standard repositories and Git worktrees):
 
 - `AGENTS.md` — generated entry point that embeds `RTK.md`, so pi, Claude Code, and opencode all share the same shell discipline and workflow pointers from one file. *(If a target repo already tracks `AGENTS.md` in Git, the harness never modifies the tracked file; it renders `.harness/AGENTS.md` instead and points `CLAUDE.local.md` to it.)*
 - `RTK.md` — shell discipline source (likewise never overwritten if already tracked in Git).
 - `CLAUDE.local.md` — symlink for Claude Code pointing to the generated `AGENTS.md`.
-- `.claude/skills/<harness-skill>` — one symlink per harness skill (e.g. `.claude/skills/harness-work -> ../../.harness/skills/harness-work`) so Claude Code can invoke them as `/harness-*`. Each link is a `managed` manifest entry with its own line in the exclude block; a skill path the repo already tracks, or that holds anything other than the harness's own link, is skipped and never touched. `uninstall` removes the links and any `.claude/` directories it leaves empty.
+- `.claude/skills/<harness-skill>` and `.agents/skills/<harness-skill>` — one symlink per harness skill per discovery dir (e.g. `.claude/skills/harness-work -> ../../.harness/skills/harness-work`) so Claude Code can invoke them as `/harness-*` and Agent Skills spec agents (pi, opencode) discover them natively. Each link is a `managed` manifest entry with its own line in the exclude block; a skill path the repo already tracks, or that holds anything other than the harness's own link, is skipped and never touched. `uninstall` removes the links and any `.claude/` or `.agents/` directories it leaves empty.
 - `.harness/` — the local project home, containing `MANIFEST.json` (tracking every `managed` and `owned` file with SHA-256 checksums), `config.json`, managed `docs/` and `skills/`, the Feature Map (`features/`), runtime verification `evidence/`, and the deterministic Graphify output (`graphify-out/`).
 
 Because managed files are deterministically rendered from the generic layer and `.harness/config.json`, running `harness refresh` resets any drift byte-for-byte without touching `owned` files or anything outside `MANIFEST.json`. The harness never commits, stages, or modifies tracked project files.

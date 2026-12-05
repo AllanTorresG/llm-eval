@@ -51,6 +51,13 @@ describe("harness end-to-end lifecycle", () => {
       expect((await lstat(claudeLink)).isSymbolicLink()).toBe(true);
       expect(await readlink(claudeLink)).toBe("AGENTS.md");
 
+      // Skills are exposed in both discovery dirs (Claude Code + Agent Skills spec)
+      for (const linkDir of [".claude/skills", ".agents/skills"]) {
+        const skillLink = path.join(repo, linkDir, "harness-work");
+        expect((await lstat(skillLink)).isSymbolicLink()).toBe(true);
+        expect(await readlink(skillLink)).toBe("../../.harness/skills/harness-work");
+      }
+
       const originalAgents = await Bun.file(path.join(repo, "AGENTS.md")).text();
 
       // 2. Introduce drift in managed AGENTS.md AND customize owned Feature Map
@@ -78,6 +85,9 @@ describe("harness end-to-end lifecycle", () => {
       // 5. Uninstall with --purge removes .harness completely and leaves git clean
       await runUninstall({ targetDir: repo, purge: true });
       expect(await Bun.file(path.join(repo, FEATURES_INDEX_REL_PATH)).exists()).toBe(false);
+      // Empty skill discovery dirs are pruned
+      expect(await lstat(path.join(repo, ".claude")).catch(() => null)).toBeNull();
+      expect(await lstat(path.join(repo, ".agents")).catch(() => null)).toBeNull();
       expect(await getGitStatusPorcelain(repo)).toEqual([]);
     } finally {
       await rm(repo, { recursive: true, force: true });
