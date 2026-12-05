@@ -1,6 +1,6 @@
 ---
 name: harness-onboard
-description: Complete initial project onboarding after installing the harness—populate glossary, Linear config, initial Feature Map, and verify Graphify and deterministic checks.
+description: Complete initial project onboarding after installing the harness—populate glossary, issue tracker config (MCP, CLI, or REST/HTTP), initial Feature Map, and verify Graphify and deterministic checks.
 ---
 
 # Harness Onboard (Initial Setup)
@@ -13,9 +13,13 @@ Use this skill once after running `harness install` on a repository, or whenever
    - Read `.harness/config.json`, `.harness/scan.json`, `.harness/features/INDEX.md`, and `.harness/graphify-meta.json`.
    - Confirm invisibility by checking `git status` shows no `.harness/`, `AGENTS.md` (unless pre-tracked), `RTK.md`, or `CLAUDE.local.md`.
 
-2. **Verify Linear connectivity**
-   - Check whether `linear.teams` (team keys) and optionally `linear.project` are set in `.harness/config.json`.
-   - If missing, ask the human which Linear teams (and project, if any) own work in this repository—recent commit/branch prefixes like `WFM2-123` are a good hint—verify access via the official Linear MCP (`list_teams`, `get_team`)—or via Linear's CLI / REST (GraphQL) API if the MCP cannot be installed—and record the team keys in `.harness/config.json`.
+2. **Configure and verify issue tracker access (tool-agnostic)**
+   - Check whether `tracker` is configured in `.harness/config.json` (`provider`, `interface`, scope such as `workspace`/`project`/`teams`, and—for non-MCP tools—`baseUrl`, `authEnv`, `operations`, `notes`).
+   - Do **not** assume a specific tracker (repos may use Plane, Linear, Jira, GitHub Issues, YouTrack, etc.) or assume an MCP server exists.
+   - If missing or incomplete, ask the human which issue tracker owns work in this repository (recent commit/branch prefixes are a good hint) and how the agent should access it:
+     - **MCP (`interface: "mcp"`):** Confirm the MCP tools are reachable and record `provider`, `interface: "mcp"`, scope (`workspace`/`project`/`teams`), and any helpful `notes`.
+     - **CLI / REST / HTTP / GraphQL (no MCP):** Record `provider`, `interface` (e.g. `"cli"`, `"rest"`, `"http"`, `"graphql"`), optional `baseUrl` and `authEnv` (env var names only—never raw secrets), and concrete `operations` (e.g. `read`, `comment`, `listStates`, `transition`) and/or `notes` telling the agent the exact commands or HTTP requests to run.
+   - Verify read access against the configured tracker and save the configuration under `tracker` in `.harness/config.json`.
 
 3. **Build the shared domain glossary**
    - Ask the human for 5–15 key business/domain terms whose meanings must stay consistent across code, tests, and tickets.

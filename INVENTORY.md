@@ -2,7 +2,7 @@
 
 The core pieces an agent needs to work in a bound repository:
 
-- **Linear MCP & teams:** The Linear teams (and optional project) that track scope, decisions, and progress for the repo.
+- **Issue tracker configuration:** The repo's ticket tracker (Plane, Linear, Jira, GitHub Issues, etc.) and how agents access it (MCP, CLI, or HTTP/REST operations/instructions) to track scope, decisions, and progress.
 - **`.harness/` directory:** Local project context and documentation, including:
   - **Feature map:** User-facing features, business rules, and verification evidence.
   - **Graphify:** Deterministic code knowledge graph.

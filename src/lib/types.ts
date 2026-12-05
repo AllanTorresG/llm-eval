@@ -25,12 +25,34 @@ export interface HarnessManifest {
   entries: ManifestEntry[];
 }
 
-/** Linear (official MCP) is the ticket tracker that owns scope, decisions, and status. */
-export interface LinearConfig {
-  /** Linear team keys whose issues touch this repo (e.g. `WFM2`, `PAY`). */
-  teams: string[];
-  /** Optional Linear project name or ID that owns this repo's work. */
+/**
+ * Tool-agnostic issue/ticket tracker configuration (Plane, Linear, Jira,
+ * GitHub Issues, etc.). Owns scope, accepted decisions, priorities, and status.
+ * Supports MCP as well as non-MCP interfaces (CLI, REST/HTTP, GraphQL, etc.)
+ * by explicitly telling the agent how to invoke the tracker.
+ */
+export interface TrackerConfig {
+  /** Tracker provider name (e.g. "plane", "linear", "jira", "github-issues"). */
+  provider?: string;
+  /** Access interface the agent uses: "mcp", "cli", "rest", "http", "graphql", etc. */
+  interface?: string;
+  /** Optional workspace / org / owner identifier in the tracker. */
+  workspace?: string;
+  /** Optional project / repo / board identifier in the tracker. */
   project?: string;
+  /** Optional team keys or issue prefixes whose tickets touch this repo (e.g. ["WFM2", "PAY"]). */
+  teams: string[];
+  /** Optional API or web base URL (useful for self-hosted Plane, Jira, or REST/HTTP endpoints). */
+  baseUrl?: string;
+  /** Optional environment variable names used for authentication (never raw secrets). */
+  authEnv: string[];
+  /**
+   * Optional named operations telling the agent exact CLI commands or HTTP/REST/GraphQL
+   * templates to invoke (e.g. read, comment, listStates, transition).
+   */
+  operations: Record<string, string>;
+  /** Optional usage instructions, payload format, or workflow notes for the agent. */
+  notes?: string;
 }
 
 /**
@@ -48,7 +70,7 @@ export interface ProjectConfig {
   projectName: string;
   /** Languages or stacks declared for the repo (curated by human or harness-onboard). */
   languages: string[];
-  linear: LinearConfig;
+  tracker: TrackerConfig;
   /** Open-ended map of named repository commands (checks, tests, build, dev, etc.). */
   commands: Record<string, string>;
   verification: VerificationConfig;
@@ -167,6 +189,93 @@ export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+function parseOptionalString(value: unknown): string | undefined {
+  return typeof value === "string" && value.trim().length > 0 ? value.trim() : undefined;
+}
+
+function parseStringArray(value: unknown): string[] {
+  return Array.isArray(value)
+    ? value
+        .filter((item): item is string => typeof item === "string" && item.trim().length > 0)
+        .map((item) => item.trim())
+    : [];
+}
+
+function parseTrackerConfig(value: Record<string, unknown>): TrackerConfig {
+  if (value.tracker !== undefined) {
+    if (!isRecord(value.tracker)) {
+      throw new Error("Invalid .harness/config.json: tracker must be an object");
+    }
+    const raw = value.tracker;
+    if (raw.operations !== undefined && !isRecord(raw.operations)) {
+      throw new Error("Invalid .harness/config.json: tracker.operations must be an object");
+    }
+    const operations: Record<string, string> = {};
+    if (isRecord(raw.operations)) {
+      for (const [k, v] of Object.entries(raw.operations)) {
+        if (typeof v === "string" && v.trim().length > 0) {
+          operations[k.trim()] = v.trim();
+        }
+      }
+    }
+    return {
+      provider: parseOptionalString(raw.provider),
+      interface: parseOptionalString(raw.interface),
+      workspace: parseOptionalString(raw.workspace),
+      project: parseOptionalString(raw.project),
+      teams: parseStringArray(raw.teams),
+      baseUrl: parseOptionalString(raw.baseUrl),
+      authEnv: parseStringArray(raw.authEnv),
+      operations,
+      notes: parseOptionalString(raw.notes),
+    };
+  }
+
+  // Legacy migration: configs written with `linear` or `plane` keys before tracker-agnostic schema.
+  if (value.linear !== undefined) {
+    if (!isRecord(value.linear)) {
+      throw new Error("Invalid .harness/config.json: linear must be an object");
+    }
+    const teams = parseStringArray(value.linear.teams);
+    const project = parseOptionalString(value.linear.project);
+    const hasLinear = teams.length > 0 || Boolean(project);
+    return {
+      provider: hasLinear ? "linear" : undefined,
+      interface: hasLinear ? "mcp" : undefined,
+      teams,
+      project,
+      authEnv: [],
+      operations: {},
+    };
+  }
+
+  if (value.plane !== undefined) {
+    if (!isRecord(value.plane)) {
+      throw new Error("Invalid .harness/config.json: plane must be an object");
+    }
+    const workspace =
+      parseOptionalString(value.plane.workspace) ?? parseOptionalString(value.plane.workspaceSlug);
+    const project =
+      parseOptionalString(value.plane.project) ?? parseOptionalString(value.plane.projectSlug);
+    const hasPlane = Boolean(workspace || project);
+    return {
+      provider: hasPlane ? "plane" : undefined,
+      interface: hasPlane ? "mcp" : undefined,
+      workspace,
+      project,
+      teams: [],
+      authEnv: [],
+      operations: {},
+    };
+  }
+
+  return {
+    teams: [],
+    authEnv: [],
+    operations: {},
+  };
+}
+
 export function assertProjectConfig(value: unknown): ProjectConfig {
   if (!isRecord(value)) {
     throw new Error("Invalid .harness/config.json: expected a JSON object");
@@ -182,16 +291,7 @@ export function assertProjectConfig(value: unknown): ProjectConfig {
   if (!isRecord(value.commands) || !isRecord(value.verification)) {
     throw new Error("Invalid .harness/config.json: commands and verification must be objects");
   }
-  // `linear` is optional (older configs may still carry a legacy `plane` key, which is ignored).
-  if (value.linear !== undefined && !isRecord(value.linear)) {
-    throw new Error("Invalid .harness/config.json: linear must be an object");
-  }
-  const linearRaw: Record<string, unknown> = isRecord(value.linear) ? value.linear : {};
-  const linearTeams = Array.isArray(linearRaw.teams)
-    ? linearRaw.teams.filter(
-        (item): item is string => typeof item === "string" && item.trim().length > 0,
-      )
-    : [];
+  const tracker = parseTrackerConfig(value);
   if (!isRecord(value.glossary)) {
     throw new Error("Invalid .harness/config.json: glossary must be an object");
   }
@@ -225,13 +325,7 @@ export function assertProjectConfig(value: unknown): ProjectConfig {
     schemaVersion: 1,
     projectName: value.projectName,
     languages,
-    linear: {
-      teams: linearTeams,
-      project:
-        typeof linearRaw.project === "string" && linearRaw.project.trim().length > 0
-          ? linearRaw.project
-          : undefined,
-    },
+    tracker,
     commands,
     verification: {
       commands: verificationCommands,

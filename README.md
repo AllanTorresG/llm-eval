@@ -18,9 +18,9 @@ This harness treats the human and the AI agent as **a single pair programming pa
 ## Core Principles
 
 - **Checks over prose (Inverted Pyramid):** Accepted conventions are encoded as deterministic static checks (linters, types, tests) and runtime verification (screenshots, videos, and execution evidence) rather than relying on markdown rules alone.
-- **Explicit sources of truth:** Every concern has one authoritative home—Linear MCP for scope, progress, and decisions; project documentation for contracts; code as audited truth; deterministic checks for enforced conventions; and generated memory files (`AGENTS.md`) strictly as session entry points.
+- **Explicit sources of truth (tracker-agnostic):** Every concern has one authoritative home—the repo's configured **issue tracker** (Plane, Linear, Jira, GitHub Issues, etc.) for scope, progress, and decisions; project documentation for contracts; code as audited truth; deterministic checks for enforced conventions; and generated memory files (`AGENTS.md`) strictly as session entry points. If a tracker does not expose an MCP server, `.harness/config.json` (`tracker`) explicitly instructs the agent how to operate it via CLI, HTTP/REST, or GraphQL.
 - **Invisible installation:** The harness installs into target repositories under `.harness/` (alongside `AGENTS.md`, `RTK.md`, and `CLAUDE.local.md`) and excludes itself via `.git/info/exclude`, never modifying or polluting tracked Git history.
-- **Business + code context:** Combines a human-guided **Feature Map** (business behavior and verification criteria) with **Graphify** (deterministic code knowledge graph) and a small set of lean skills covering pre-work, in-work (TDD, Linear traceability, evidence), and post-work session audits.
+- **Business + code context:** Combines a human-guided **Feature Map** (business behavior and verification criteria) with **Graphify** (deterministic code knowledge graph) and a small set of lean skills covering pre-work, in-work (TDD, tracker traceability, evidence), and post-work session audits.
 
 ## Usage
 
@@ -53,6 +53,31 @@ bun run src/cli.ts evidence capture <feature-slug> AC-4 /path/to/target-repo --a
 bun run src/cli.ts uninstall /path/to/target-repo [--purge]
 ```
 
+## Issue Tracker Configuration (Agnostic)
+
+The harness does not tie you to a single issue tracker or require an MCP server. Configure whatever tracker the repository uses (Plane, Linear, Jira, GitHub Issues, etc.) under `tracker` in `.harness/config.json`, then run `harness refresh` to render the access instructions into `AGENTS.md`:
+
+```json
+{
+  "tracker": {
+    "provider": "plane",
+    "interface": "rest",
+    "workspace": "acme",
+    "project": "WFM",
+    "baseUrl": "https://plane.example.com/api/v1",
+    "authEnv": ["PLANE_API_KEY"],
+    "operations": {
+      "read": "curl -sH \"X-API-Key: $PLANE_API_KEY\" $BASE/workspaces/acme/projects/$PROJECT/work-items/<id>/",
+      "comment": "curl -sX POST -H \"X-API-Key: $PLANE_API_KEY\" -H \"Content-Type: application/json\" -d '{\"comment_html\":\"...\"}' $BASE/workspaces/acme/projects/$PROJECT/work-items/<id>/comments/"
+    },
+    "notes": "Inspect project states before transitioning issues."
+  }
+}
+```
+
+- When `interface` is `"mcp"`, the agent uses the tracker's MCP server tools.
+- When `interface` is non-MCP (`"cli"`, `"rest"`, `"http"`, `"graphql"`, etc.), `harness doctor` verifies that `tracker.operations` or `tracker.notes` is present so the agent always receives explicit commands or HTTP instructions.
+
 ## Workflow
 
 The lifecycle follows a fixed flow: install once, onboard once, and gate every work session.
@@ -62,9 +87,9 @@ install  →  harness-onboard  →  harness-prework  →  harness-work  →  (op
 ```
 
 1. **Install** (human, once per repo) — Install the harness invisibly into the target repository with `bun run src/cli.ts install /path/to/target-repo`. This creates `.harness/`, the skill symlinks, and the Git exclusions.
-2. **`harness-onboard`** (agent, once) — Initial onboarding: build the glossary, configure Linear, create the initial Feature Map, and verify Graphify and deterministic checks. Can be re-run if onboarding context is incomplete.
+2. **`harness-onboard`** (agent, once) — Initial onboarding: build the glossary, configure the repo's issue tracker (Plane, Linear, Jira, GitHub Issues, etc., via MCP, CLI, or HTTP/REST), create the initial Feature Map, and verify Graphify and deterministic checks. Can be re-run if onboarding context is incomplete.
 3. **`harness-prework`** (agent, before any code changes) — Pre-work gate: verify the Feature Map and Graphify are fresh, and capture business rules for new features before implementation starts.
-4. **`harness-work`** (agent, per task) — In-work execution loop for features, bugs, and refactors: read the Linear issue, cross-reference the Feature Map and Graphify, align on what and how, develop with TDD, capture evidence, and commit only with human approval.
+4. **`harness-work`** (agent, per task) — In-work execution loop for features, bugs, and refactors: read the issue from the configured tracker, cross-reference the Feature Map and Graphify, align on what and how, develop with TDD, capture evidence, and commit only with human approval.
 5. **`harness-audit`** (agent, optional) — Post-work session audit. Not part of the normal flow: run **only** when the session surfaced broken rules, hacks, or recurring mistakes, and **only with explicit human approval**. Encode those failures into deterministic lint/type/test checks and remove bad copies from the codebase.
 
 ## Skills
@@ -73,9 +98,9 @@ The harness ships four skills covering the full session lifecycle. They are inst
 
 | Skill | Description |
 | --- | --- |
-| `harness-onboard` | Complete initial project onboarding after installing the harness—populate glossary, Linear config, initial Feature Map, and verify Graphify and deterministic checks. |
+| `harness-onboard` | Complete initial project onboarding after installing the harness—populate glossary, issue tracker config (MCP, CLI, or HTTP/REST), initial Feature Map, and verify Graphify and deterministic checks. |
 | `harness-prework` | Pre-work gate before writing code—verify Feature Map and Graphify freshness, and capture business rules for new features before implementation starts. |
-| `harness-work` | Standard In-work execution loop—read the issue from the tracker, cross-reference Feature Map and Graphify, align on what and how, develop with TDD, capture `AC-<n>`-coupled evidence via the CLI, close with a doctor-rendered delivery manifest, and commit only with approval. |
+| `harness-work` | Standard In-work execution loop—read the issue from the configured tracker, cross-reference Feature Map and Graphify, align on what and how, develop with TDD, capture `AC-<n>`-coupled evidence via the CLI, close with a doctor-rendered delivery manifest, and commit only with approval. |
 | `harness-audit` | Optional Post-work session audit—review broken rules or recurring agent mistakes and encode them into deterministic lint/type/test checks while removing bad codebase copies. |
 
 ## Documentation

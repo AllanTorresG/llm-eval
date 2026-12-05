@@ -2,7 +2,7 @@
 
 - **Slug:** `{{FEATURE_SLUG}}`
 - **Status:** Draft | Active | Deprecated
-- **Linear Reference:** *(link or ticket ID)*
+- **Tracker Reference:** *(link or ticket ID)*
 
 ## Business Purpose
 

@@ -159,7 +159,7 @@ describe("harness end-to-end lifecycle", () => {
 
       const doc1 = await runDoctor(repo);
       expect(doc1.ok).toBe(true);
-      expect(doc1.checks.find((c) => c.id === "inventory.linear")?.status).toBe("warn");
+      expect(doc1.checks.find((c) => c.id === "inventory.tracker")?.status).toBe("warn");
       expect(doc1.checks.find((c) => c.id === "inventory.feature_map")?.status).toBe("warn");
       expect(doc1.checks.find((c) => c.id === "inventory.skills")?.status).toBe("ok");
 
@@ -172,10 +172,26 @@ describe("harness end-to-end lifecycle", () => {
         expect(await getGitStatusPorcelain(repo)).toEqual([]);
       }
 
-      // Configure Linear + add a feature file -> warnings clear
+      // Non-MCP tracker without operations/notes still warns until usage instructions are added
       const configPath = path.join(repo, CONFIG_REL_PATH);
       const cfg = await Bun.file(configPath).json();
-      cfg.linear = { teams: ["ACME"], project: "TEMP" };
+      cfg.tracker = { provider: "jira", interface: "rest", project: "TEMP" };
+      await Bun.write(configPath, `${JSON.stringify(cfg, null, 2)}\n`);
+      const docMissingUsage = await runDoctor(repo);
+      expect(docMissingUsage.checks.find((c) => c.id === "inventory.tracker")?.status).toBe("warn");
+
+      // Configure tracker with explicit operations + add a feature file -> warnings clear
+      cfg.tracker = {
+        provider: "plane",
+        interface: "rest",
+        workspace: "acme",
+        project: "TEMP",
+        teams: ["ACME"],
+        authEnv: ["PLANE_API_KEY"],
+        operations: {
+          read: "curl -sH 'X-API-Key: $PLANE_API_KEY' https://plane.local/api/issues/<id>",
+        },
+      };
       await Bun.write(configPath, `${JSON.stringify(cfg, null, 2)}\n`);
       await Bun.write(path.join(repo, ".harness/features/calculator.md"), "# Calculator\n");
 
@@ -186,7 +202,7 @@ describe("harness end-to-end lifecycle", () => {
 
       const doc2 = await runDoctor(repo);
       expect(doc2.ok).toBe(true);
-      expect(doc2.checks.find((c) => c.id === "inventory.linear")?.status).toBe("ok");
+      expect(doc2.checks.find((c) => c.id === "inventory.tracker")?.status).toBe("ok");
       expect(doc2.checks.find((c) => c.id === "inventory.feature_map")?.status).toBe("ok");
       if (hasGraphify) {
         expect(doc2.checks.find((c) => c.id === "inventory.graphify")?.status).toBe("warn");

@@ -12,7 +12,7 @@ Each source owns a specific kind of information. No single source is the univers
 
 | Source | Owns | Never owns |
 | --- | --- | --- |
-| **Linear (official MCP)** | Scope, accepted decisions, priorities, dependencies, progress, next actions, and proof of completed work | Implementation contracts or conventions (the "how") |
+| **Issue tracker** *(Plane, Linear, Jira, GitHub Issues, etc.)* | Scope, accepted decisions, priorities, dependencies, progress, next actions, and proof of completed work | Implementation contracts or conventions (the "how") |
 | **Project documentation** | Implementation contracts, engineering requirements, architecture, conventions, source maps, and deployment procedures | Execution state or progress |
 | **Project code** | The final audited truth | Priority or completion claims (never infer completion just because code or a doc exists) |
 | **Deterministic checks** | Every accepted convention that a rule, test, or fixture can enforce | Semantic limits that no automated check can express |
@@ -21,12 +21,12 @@ Each source owns a specific kind of information. No single source is the univers
 
 ### Operating Rules
 
-- **One home per topic:** Linear issues link to the versioned documentation they govern. Never paste raw conversation transcripts into any source.
+- **One home per topic:** Tracker issues link to the versioned documentation they govern. Never paste raw conversation transcripts into any source.
 - **Evidence before status changes:** Record proof first. A work item is only complete once its acceptance criteria are demonstrated.
 - **Checks over memory:** Whenever a convention can be enforced deterministically, encode it in a check with tests in the same change. Document only the residual semantic limits that checks cannot cover.
 - **Generic vs. project-specific:** The generic layer lives in the harness tool repository (`docs/`, `templates/`, `skills/`, and future `profiles/`) and is copied or rendered into each target repo's `.harness/` directory during install/refresh. Project-specific state lives directly inside `<target-repo>/.harness/` (`config.json`, `features/`, `evidence/`, `graphify-out/`)—no external binding home is required.
 - **Never edit managed output:** Generated files tracked as `managed` in `.harness/MANIFEST.json` (such as bound `AGENTS.md`, `RTK.md`, `CLAUDE.local.md`, `.harness/docs/`, and `.harness/skills/`) are disposable rendered output. To update working agreements for a repo, edit `.harness/config.json` (project-specific) or the templates in the harness repo (generic) and run `harness refresh`. Direct edits to managed files are drift and will be overwritten byte-for-byte on the next refresh, while `owned` project files (`config.json`, `features/`, `evidence/`, `graphify-out/`) are always preserved.
-- **MCP fallback (CLI / REST API):** If an MCP server cannot be installed or is unavailable in the environment, use the service's CLI or REST API—whichever is available—instead of blocking on MCP setup.
+- **Tracker-agnostic access (MCP, CLI, or HTTP/REST):** The harness never hardcodes a single issue tracker or assumes an MCP server exists. Each repository declares its tracker (`provider`, `interface`, scope, `baseUrl`, `authEnv`, `operations`, `notes`) under `tracker` in `.harness/config.json` so `AGENTS.md` tells the agent deterministically how to read, comment on, and transition issues—whether via MCP, CLI, REST/HTTP, or GraphQL.
 
 ## Invisibility Contract
 

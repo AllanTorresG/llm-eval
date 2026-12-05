@@ -34,20 +34,46 @@ export async function runDoctor(targetDir: string): Promise<DoctorResult> {
 
   const config = assertProjectConfig(await Bun.file(configAbs).json());
 
-  // 2. Linear MCP tracker configuration
-  const { teams, project } = config.linear;
-  const hasLinear = teams.length > 0 || Boolean(project);
-  const linearParts = [
-    teams.length > 0 ? `teams ${teams.join(", ")}` : null,
+  // 2. Issue tracker configuration (tool-agnostic: Plane, Linear, Jira, GitHub Issues, etc.)
+  const {
+    provider,
+    interface: trackerInterface,
+    workspace,
+    project,
+    teams,
+    baseUrl,
+    operations,
+    notes,
+  } = config.tracker;
+  const opCount = Object.keys(operations).length;
+  const hasTracker = Boolean(
+    provider || workspace || project || teams.length > 0 || baseUrl || opCount > 0 || notes,
+  );
+  const trackerParts = [
+    provider ? `provider ${provider}` : null,
+    trackerInterface ? `interface ${trackerInterface}` : null,
+    workspace ? `workspace ${workspace}` : null,
     project ? `project ${project}` : null,
+    teams.length > 0 ? `teams ${teams.join(", ")}` : null,
+    opCount > 0 ? `${opCount} operation(s)` : null,
   ].filter(Boolean);
+
+  const missingNonMcpUsage =
+    hasTracker &&
+    Boolean(trackerInterface) &&
+    trackerInterface?.toLowerCase() !== "mcp" &&
+    opCount === 0 &&
+    !notes;
+
   checks.push({
-    id: "inventory.linear",
-    label: "Linear tracker",
-    status: hasLinear ? "ok" : "warn",
-    detail: hasLinear
-      ? `Configured (${linearParts.join("; ")}).`
-      : "Linear not configured in .harness/config.json (set linear.teams and/or linear.project).",
+    id: "inventory.tracker",
+    label: "Issue tracker",
+    status: !hasTracker || missingNonMcpUsage ? "warn" : "ok",
+    detail: !hasTracker
+      ? "No issue tracker configured in .harness/config.json (set tracker.provider, tracker.interface, scope, and—for non-MCP tools—operations or notes)."
+      : missingNonMcpUsage
+        ? `Configured (${trackerParts.join("; ")}), but non-MCP interface '${trackerInterface}' has no tracker.operations or tracker.notes instructing the agent how to invoke it.`
+        : `Configured (${trackerParts.join("; ")}).`,
   });
 
   // 3. Inverted Pyramid base: deterministic checks (tool- and language-agnostic)

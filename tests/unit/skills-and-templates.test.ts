@@ -28,7 +28,19 @@ describe("generic docs, skills, and AGENTS.md renderer", () => {
       schemaVersion: 1,
       projectName: "sample-project",
       languages: ["TypeScript", "SQL"],
-      linear: { teams: ["ACME"], project: "SAMPLE" },
+      tracker: {
+        provider: "Plane",
+        interface: "rest",
+        workspace: "acme-ws",
+        project: "SAMPLE",
+        teams: ["ACME"],
+        baseUrl: "https://plane.example.com/api/v1",
+        authEnv: ["PLANE_API_KEY"],
+        operations: {
+          read: "curl -sH 'X-API-Key: $PLANE_API_KEY' https://plane.example.com/api/v1/issues/<id>",
+        },
+        notes: "Use REST API because no MCP is installed.",
+      },
       commands: {
         lint: "make lint",
         "test:unit": "make test",
@@ -51,8 +63,14 @@ describe("generic docs, skills, and AGENTS.md renderer", () => {
     expect(renderedA).toContain("TypeScript, SQL");
     expect(renderedA).toContain("custom:check");
     expect(renderedA).toContain("make smoke");
+    expect(renderedA).toContain("Plane");
+    expect(renderedA).toContain("via `rest`");
+    expect(renderedA).toContain("workspace `acme-ws`");
     expect(renderedA).toContain("teams `ACME`");
     expect(renderedA).toContain("SAMPLE");
+    expect(renderedA).toContain("PLANE_API_KEY");
+    expect(renderedA).toContain("Operation `read`");
+    expect(renderedA).toContain("Use REST API because no MCP is installed.");
     expect(renderedA).toContain("Widget");
     expect(renderedA).toContain("Shell Discipline (RTK)");
     expect(renderedA).toContain("harness-work");
