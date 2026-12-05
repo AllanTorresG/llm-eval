@@ -1,5 +1,6 @@
 import { readdir } from "node:fs/promises";
 import path from "node:path";
+import { readEvidenceManifest, scanEvidenceLinks } from "../lib/evidence.ts";
 import { getHeadCommit, resolveGitRoot } from "../lib/git.ts";
 import { readGraphifyMeta } from "../lib/graphify.ts";
 import { loadGenericSkills } from "../lib/renderer.ts";
@@ -159,6 +160,78 @@ export async function runDoctor(targetDir: string): Promise<DoctorResult> {
         ? `All ${expectedSkills.length} workflow skills installed (${expectedSkills.map((s) => s.name).join(", ")}).`
         : `Missing skills in .harness/skills/: ${missingSkills.join(", ")}. Run \`harness refresh\`.`,
   });
+
+  // 8. Evidence coupling: feature files declare AC-<n> criteria; each must have a
+  //    passing entry in the evidence manifest captured by `harness evidence capture`.
+  const featureDirAbs = path.join(repoRoot, ".harness", "features");
+  const linkScan = await scanEvidenceLinks(repoRoot, featureDirAbs);
+
+  checks.push({
+    id: "evidence.links",
+    label: "Evidence artifact links",
+    status: linkScan.missing.length === 0 ? "ok" : "fail",
+    detail:
+      linkScan.missing.length === 0
+        ? linkScan.referenced.length > 0
+          ? `All ${linkScan.referenced.length} evidence artifact reference(s) in feature files exist on disk.`
+          : "No evidence artifact references yet in feature files."
+        : `Phantom evidence — referenced but missing on disk: ${linkScan.missing
+            .map((m) => `${m.ref} (in ${m.fromFile})`)
+            .join("; ")}. Re-capture with \`harness evidence capture\` or fix the link.`,
+  });
+
+  if (linkScan.featureAcIds.length === 0) {
+    checks.push({
+      id: "evidence.coupling",
+      label: "Evidence / acceptance-criteria coupling",
+      status: "ok",
+      detail: "No AC-<n> acceptance criteria declared in feature files yet.",
+    });
+  } else {
+    const gaps: string[] = [];
+    const stale: string[] = [];
+    for (const feature of linkScan.featureAcIds) {
+      const manifest = await readEvidenceManifest(repoRoot, feature.slug);
+      const entriesByAc = new Map(manifest?.entries.map((e) => [e.acId, e]) ?? []);
+      for (const acId of feature.acIds) {
+        const entry = entriesByAc.get(acId);
+        if (!entry) {
+          gaps.push(`${feature.slug}: ${acId} has no captured evidence`);
+          continue;
+        }
+        if (entry.exitCode !== 0) {
+          gaps.push(`${feature.slug}: ${acId} evidence command exited ${entry.exitCode}`);
+        }
+        if (headCommit && entry.headCommit && entry.headCommit !== headCommit) {
+          stale.push(
+            `${feature.slug}/${acId} captured at ${entry.headCommit} (HEAD ${headCommit})`,
+          );
+        }
+      }
+    }
+    if (gaps.length > 0) {
+      checks.push({
+        id: "evidence.coupling",
+        label: "Evidence / acceptance-criteria coupling",
+        status: "warn",
+        detail: `${gaps.join("; ")}. Capture with \`harness evidence capture <slug> <AC-n> -- <command>\`.`,
+      });
+    } else if (stale.length > 0) {
+      checks.push({
+        id: "evidence.coupling",
+        label: "Evidence / acceptance-criteria coupling",
+        status: "warn",
+        detail: `All criteria covered, but evidence is stale: ${stale.join("; ")}. Re-capture after the latest commit.`,
+      });
+    } else {
+      checks.push({
+        id: "evidence.coupling",
+        label: "Evidence / acceptance-criteria coupling",
+        status: "ok",
+        detail: `Every declared AC-<n> criterion has passing evidence captured at HEAD (${headCommit ?? "unknown"}).`,
+      });
+    }
+  }
 
   const ok = checks.every((c) => c.status !== "fail");
   return { ok, checks };

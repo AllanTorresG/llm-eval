@@ -44,6 +44,10 @@ bun run src/cli.ts verify /path/to/target-repo
 # Audit readiness against INVENTORY.md and the Inverted Pyramid
 bun run src/cli.ts doctor /path/to/target-repo
 
+# Capture acceptance-criterion evidence (tool-written manifest; doctor verifies coupling)
+bun run src/cli.ts evidence capture <feature-slug> AC-2 /path/to/target-repo -- curl -s localhost:4311/api/x
+bun run src/cli.ts evidence capture <feature-slug> AC-4 /path/to/target-repo --attach shot.png -- echo visual-check
+
 # Remove managed files (add --purge to also remove .harness/ owned files)
 bun run src/cli.ts uninstall /path/to/target-repo [--purge]
 ```

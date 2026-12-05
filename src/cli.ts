@@ -1,14 +1,19 @@
 #!/usr/bin/env bun
+import { stat } from "node:fs/promises";
 import { runDoctor } from "./commands/doctor.ts";
 import { runInstall } from "./commands/install.ts";
 import { runRefresh } from "./commands/refresh.ts";
 import { runUninstall } from "./commands/uninstall.ts";
 import { runVerify } from "./commands/verify.ts";
+import { captureEvidence } from "./lib/evidence.ts";
 import { getHarnessVersion } from "./lib/paths.ts";
 import type { DiagnosticCheck } from "./lib/types.ts";
 
 interface ParsedArgs {
   command?: string;
+  positionals: string[];
+  /** Arguments after the `--` separator (e.g. the shell command for evidence capture). */
+  commandArgs: string[];
   targetDir: string;
   yes: boolean;
   configPath?: string;
@@ -18,10 +23,13 @@ interface ParsedArgs {
   json: boolean;
   help: boolean;
   version: boolean;
+  attach: string[];
 }
 
 function parseArgs(argv: string[]): ParsedArgs {
   const parsed: ParsedArgs = {
+    positionals: [],
+    commandArgs: [],
     targetDir: process.cwd(),
     yes: false,
     skipGraphify: false,
@@ -30,12 +38,17 @@ function parseArgs(argv: string[]): ParsedArgs {
     json: false,
     help: false,
     version: false,
+    attach: [],
   };
 
   const positionals: string[] = [];
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (!arg) continue;
+    if (arg === "--") {
+      parsed.commandArgs = argv.slice(i + 1);
+      break;
+    }
     switch (arg) {
       case "-h":
       case "--help":
@@ -61,6 +74,15 @@ function parseArgs(argv: string[]): ParsedArgs {
       case "--json":
         parsed.json = true;
         break;
+      case "--attach": {
+        const next = argv[i + 1];
+        if (!next) {
+          throw new Error("--attach requires a file path argument");
+        }
+        parsed.attach.push(next);
+        i++;
+        break;
+      }
       case "--config": {
         const next = argv[i + 1];
         if (!next) {
@@ -79,8 +101,9 @@ function parseArgs(argv: string[]): ParsedArgs {
     }
   }
 
+  parsed.positionals = positionals;
   parsed.command = positionals[0];
-  if (positionals[1]) {
+  if (positionals[1] && positionals[0] !== "evidence") {
     parsed.targetDir = positionals[1];
   }
   return parsed;
@@ -98,6 +121,10 @@ Commands:
   verify [dir]      Verify Git invisibility, symlinks, and MANIFEST.json checksums
   doctor [dir]      Audit repository readiness against INVENTORY.md and Inverted Pyramid
   uninstall [dir]   Remove managed harness artifacts and Git exclude block
+  evidence capture <slug> <AC-n> [dir] -- <command>
+                   Run <command> and record the outcome as evidence for the
+                   feature's acceptance criterion. Use --attach <file> (repeatable)
+                   to register screenshots/recordings produced by external tools.
 
 Options:
   -y, --yes             Non-interactive install (accept scanner defaults)
@@ -105,6 +132,7 @@ Options:
   --skip-graphify       Skip Graphify extraction during install
   --graphify            Also re-run Graphify extraction during refresh
   --purge               With uninstall: also delete project-owned .harness/ files
+  --attach <file>       With evidence capture: copy an existing artifact (e.g. screenshot)
   --json                Emit machine-readable JSON output
   -v, --version         Show harness version
   -h, --help            Show this help message
@@ -215,6 +243,56 @@ async function main(): Promise<void> {
         }
         console.log(`Git exclude block removed: ${result.excludeBlockRemoved ? "yes" : "no"}`);
       }
+      break;
+    }
+
+    case "evidence": {
+      const [sub, slug, acId, dir] = args.positionals.slice(1);
+      if (sub !== "capture" || !slug || !acId) {
+        console.error("Usage: harness evidence capture <slug> <AC-n> [dir] -- <command>");
+        process.exitCode = 1;
+        break;
+      }
+      const command = args.commandArgs.join(" ").trim();
+      if (!command) {
+        console.error("Missing command after -- (e.g. -- curl -s http://localhost:4311/api/x)");
+        process.exitCode = 1;
+        break;
+      }
+      let targetDir = process.cwd();
+      if (dir) {
+        const dirStat = await stat(dir).catch(() => null);
+        if (!dirStat?.isDirectory()) {
+          console.error(`Not a directory: ${dir}`);
+          process.exitCode = 1;
+          break;
+        }
+        targetDir = dir;
+      }
+      const { resolveGitRoot } = await import("./lib/git.ts");
+      const repoRoot = await resolveGitRoot(targetDir);
+      const result = await captureEvidence({
+        repoRoot,
+        slug,
+        acId,
+        command,
+        attachments: args.attach,
+      });
+      if (args.json) {
+        console.log(JSON.stringify(result, null, 2));
+      } else {
+        console.log(
+          `${result.ok ? "[OK]  " : "[FAIL]"} Evidence ${result.entry.acId} for '${slug}': command exited ${result.entry.exitCode}`,
+        );
+        console.log(`      log: ${result.entry.logPath}`);
+        console.log(`      manifest: ${result.manifestPath}`);
+        if (result.entry.attachments.length > 0) {
+          console.log(
+            `      attachments: ${result.entry.attachments.map((a) => a.path).join(", ")}`,
+          );
+        }
+      }
+      if (!result.ok) process.exitCode = 1;
       break;
     }
 

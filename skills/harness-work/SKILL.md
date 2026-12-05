@@ -33,18 +33,27 @@ Follow this exact sequence for features, bug fixes, and refactors to minimize va
 5. **Surface rule violations immediately**
    - Follow the same process every time. If a convention or rule gets broken (by existing code or during the session), inform the human explicitly so they can decide whether to convert it into a deterministic check during `harness-audit`.
 
-6. **Capture verification evidence**
-   - Follow `.harness/docs/evidence-spec.md`.
-   - Use the runtime verification commands/tools configured under `verification` in `.harness/config.json` to prove the behavior works (screenshots/videos for UI changes, command/response/test logs for API, CLI, or library changes).
-   - Store evidence under `.harness/evidence/<slug>/`.
+6. **Capture verification evidence via the CLI (TDD for evidence)**
+   - Follow `.harness/docs/evidence-spec.md`: every acceptance criterion (`AC-<n>` in the feature file) gets a test **and** a captured artifact, coupled by the AC id.
+   - Capture with the harness CLI so the manifest is written by the tool, never narrated by you:
+     ```bash
+     harness evidence capture <slug> AC-<n> -- <command>            # executable proof (API/CLI/test)
+     harness evidence capture <slug> AC-<n> --attach shot.png -- <command>  # UI proof with screenshot
+     ```
+   - Use the runtime verification commands/tools configured under `verification` in `.harness/config.json` to exercise the real flow. A capture whose command exits non-zero is recorded as failed evidence, not as proof.
+   - Never reference in the feature file or tracker an artifact you have not verified exists (`harness doctor` fails on phantom links).
 
-7. **Record proof before Linear status changes**
-   - Update `.harness/features/<slug>.md` (and `INDEX.md`) with any updated rules, code anchors, and relative paths to the new evidence.
-   - Post a concise summary of tests run and evidence captured on the Linear issue **before** moving it to the next workflow status (`save_issue`). Statuses are per-team—check `list_issue_statuses` for the team rather than assuming names like `In Review` or `Done`.
+7. **Record proof before status changes**
+   - Update `.harness/features/<slug>.md` (and `INDEX.md`) with updated rules, code anchors, and AC-id evidence links (only capture-written paths).
+   - Post a concise summary of tests run and evidence captured on the tracker issue **before** moving it to the next workflow status. Statuses are per-team—check the team's status list rather than assuming names like `In Review` or `Done`.
 
-8. **Commit only with human approval**
+8. **Close with a rendered delivery manifest (not a prose recap)**
+   - Run `harness doctor` and present the closing summary **rendered from its output and the evidence manifest**: one row per AC id — criterion, test status, evidence status (exit code, log path, freshness vs HEAD).
+   - Every ✔ must trace to a mechanical check, never to your own narration. The human audits the table, not the prose.
+
+9. **Commit only with human approval**
    - Inspect `git status` and `git diff --stat` to confirm commits are small, focused, easy to roll back, and contain **zero** harness artifacts.
    - Present the proposed commit scope and message to the human and commit **only after explicit approval**.
 
-9. **Flag post-work audit if warranted**
+10. **Flag post-work audit if warranted**
    - If rules were broken or repeated friction occurred during the session, recommend running `harness-audit` and wait for human approval.

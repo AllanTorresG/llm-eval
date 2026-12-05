@@ -113,6 +113,36 @@ export const GRAPHIFY_META_REL_PATH = ".harness/graphify-meta.json";
 export const GRAPHIFY_OUT_REL_DIR = ".harness/graphify-out";
 export const GRAPHIFY_GRAPH_REL_PATH = ".harness/graphify-out/graph.json";
 export const FEATURES_INDEX_REL_PATH = ".harness/features/INDEX.md";
+export const EVIDENCE_REL_DIR = ".harness/evidence";
+
+/** One captured evidence record: a real command run (or attached artifact) proving an acceptance criterion. */
+export interface EvidenceEntry {
+  /** Stable acceptance-criterion id from the feature file (e.g. `AC-2`). */
+  acId: string;
+  /** Exact shell command that was executed to produce this evidence. */
+  command: string;
+  exitCode: number;
+  capturedAt: string;
+  /** Repository HEAD at capture time, to detect stale evidence. */
+  headCommit?: string;
+  /** Repo-relative path of the captured log file. */
+  logPath: string;
+  /** SHA-256 of the log file contents. */
+  logSha256: string;
+  /** Repo-relative paths of attached artifacts (screenshots, recordings). */
+  attachments: Array<{ path: string; sha256: string }>;
+}
+
+/** Per-slug evidence manifest written exclusively by `harness evidence capture`. */
+export interface EvidenceManifest {
+  schemaVersion: 1;
+  slug: string;
+  entries: EvidenceEntry[];
+}
+
+export function evidenceManifestRelPath(slug: string): string {
+  return `${EVIDENCE_REL_DIR}/${slug}/manifest.json`;
+}
 
 /** Claude Code skill discovery dir; harness skills are linked here as managed symlinks. */
 export const CLAUDE_SKILLS_REL_DIR = ".claude/skills";

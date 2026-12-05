@@ -24,7 +24,9 @@ Describe the user-facing problem this feature solves using domain glossary terms
 
 ## Verification Criteria & Evidence
 
-- [ ] Criterion 1 (automated test / runtime behavior)
-- [ ] Criterion 2 (visual / UX check)
+Each criterion gets a stable id (`AC-<n>`) that its test and its evidence must reference:
 
-**Latest evidence:** `.harness/evidence/{{FEATURE_SLUG}}/`
+- [ ] AC-1: *(automated test / runtime behavior)*
+- [ ] AC-2: *(visual / UX check)*
+
+**Latest evidence:** `.harness/evidence/{{FEATURE_SLUG}}/manifest.json` (written by `harness evidence capture`)
