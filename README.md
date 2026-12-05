@@ -40,6 +40,20 @@ bun run src/cli.ts doctor /path/to/target-repo
 bun run src/cli.ts uninstall /path/to/target-repo [--purge]
 ```
 
+## Workflow
+
+The lifecycle follows a fixed flow: install once, onboard once, and gate every work session.
+
+```text
+install  →  harness-onboard  →  harness-prework  →  harness-work  →  (optional) harness-audit
+```
+
+1. **Install** (human, once per repo) — Install the harness invisibly into the target repository with `bun run src/cli.ts install /path/to/target-repo`. This creates `.harness/`, the skill symlinks, and the Git exclusions.
+2. **`harness-onboard`** (agent, once) — Initial onboarding: build the glossary, configure Linear, create the initial Feature Map, and verify Graphify and deterministic checks. Can be re-run if onboarding context is incomplete.
+3. **`harness-prework`** (agent, before any code changes) — Pre-work gate: verify the Feature Map and Graphify are fresh, and capture business rules for new features before implementation starts.
+4. **`harness-work`** (agent, per task) — In-work execution loop for features, bugs, and refactors: read the Linear issue, cross-reference the Feature Map and Graphify, align on what and how, develop with TDD, capture evidence, and commit only with human approval.
+5. **`harness-audit`** (agent, optional) — Post-work session audit. Not part of the normal flow: run **only** when the session surfaced broken rules, hacks, or recurring mistakes, and **only with explicit human approval**. Encode those failures into deterministic lint/type/test checks and remove bad copies from the codebase.
+
 ## Skills
 
 The harness ships four skills covering the full session lifecycle:
