@@ -3,6 +3,8 @@ import path from "node:path";
 import { hasVisualAttachments, readEvidenceManifest, scanEvidenceLinks } from "../lib/evidence.ts";
 import { getHeadCommit, resolveGitRoot } from "../lib/git.ts";
 import { readGraphifyMeta } from "../lib/graphify.ts";
+import { readManifest } from "../lib/manifest.ts";
+import { getHarnessVersion } from "../lib/paths.ts";
 import { loadGenericSkills } from "../lib/renderer.ts";
 import {
   CONFIG_REL_PATH,
@@ -34,6 +36,23 @@ export async function runDoctor(targetDir: string): Promise<DoctorResult> {
   }
 
   const config = assertProjectConfig(await Bun.file(configAbs).json());
+
+  // 1b. Harness version: the tool clone may have moved forward since this project
+  //     was last installed/refreshed. Version is git-derived (no bump discipline),
+  //     so a mismatch here means stale managed artifacts.
+  const harnessManifest = await readManifest(repoRoot);
+  const toolVersion = await getHarnessVersion();
+  checks.push({
+    id: "harness.version",
+    label: "Harness version",
+    status: harnessManifest && harnessManifest.harnessVersion === toolVersion ? "ok" : "warn",
+    detail:
+      harnessManifest && harnessManifest.harnessVersion === toolVersion
+        ? `Project artifacts match the tool version (${toolVersion}).`
+        : harnessManifest
+          ? `Project was last refreshed at harness ${harnessManifest.harnessVersion}, but the tool is now at ${toolVersion}. Run \`harness refresh\` in this project.`
+          : `Cannot compare: missing .harness/MANIFEST.json (tool is at ${toolVersion}). Run \`harness install\` or \`harness refresh\`.`,
+  });
 
   // 2. Issue tracker configuration (tool-agnostic: Plane, Linear, Jira, GitHub Issues, etc.)
   const {

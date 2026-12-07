@@ -53,6 +53,22 @@ bun run src/cli.ts evidence capture <feature-slug> AC-4 /path/to/target-repo --a
 bun run src/cli.ts uninstall /path/to/target-repo [--purge]
 ```
 
+### Releasing
+
+Versions are git-derived (`git describe --tags --always --dirty`), so projects can detect stale
+installs without any manual bump discipline. To cut a release, run the agentic release script —
+it analyzes commits since the last tag, derives the semver bump from conventional-commit types
+(`feat!`/`BREAKING CHANGE` → major, `feat` → minor, else patch), updates `CHANGELOG.md` and
+`package.json`, commits, and tags. No npm publish: the harness ships by git clone.
+
+```bash
+bun run release --dry-run        # preview the plan (bump, version, changelog)
+bun run release --yes --push     # cut and publish the tag
+```
+
+After releasing, run `harness refresh` in every project with the harness installed —
+`harness doctor` now warns ("Harness version") on projects left on the previous version.
+
 ### Installing Graphify (optional)
 
 The harness uses [Graphify](https://github.com/Graphify-Labs/graphify) for deterministic code knowledge graphs. The official PyPI package is **`graphifyy`** (double-y — other `graphify*` packages on PyPI are not affiliated); the CLI command is `graphify`. Requires Python 3.11.5–3.14 and either [uv](https://docs.astral.sh/uv/) or pipx:

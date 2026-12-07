@@ -9,6 +9,7 @@
   "scripts": {
     "harness": "bun run src/cli.ts",
     "test": "bun test",
+    "release": "bun run scripts/release.ts",
     "lint": "bunx biome check .",
     "lint:fix": "bunx biome check --write .",
     "typecheck": "bunx tsc --noEmit",
