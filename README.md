@@ -24,7 +24,7 @@ This harness treats the human and the AI agent as **a single pair programming pa
 
 ## Usage
 
-Requires [Bun](https://bun.sh) (and optionally `graphify` on `PATH` for deterministic code graphs).
+Requires [Bun](https://bun.sh) (and optionally [`graphify`](#installing-graphify-optional) on `PATH` for deterministic code graphs).
 
 ```bash
 # Install dependencies for the harness tool repo
@@ -52,6 +52,23 @@ bun run src/cli.ts evidence capture <feature-slug> AC-4 /path/to/target-repo --a
 # Remove managed files (add --purge to also remove .harness/ owned files)
 bun run src/cli.ts uninstall /path/to/target-repo [--purge]
 ```
+
+### Installing Graphify (optional)
+
+The harness uses [Graphify](https://github.com/Graphify-Labs/graphify) for deterministic code knowledge graphs. The official PyPI package is **`graphifyy`** (double-y — other `graphify*` packages on PyPI are not affiliated); the CLI command is `graphify`. Requires Python 3.11.5–3.14 and either [uv](https://docs.astral.sh/uv/) or pipx:
+
+```bash
+# Windows (install uv first with: winget install astral-sh.uv)
+uv tool install graphifyy
+
+# Or with pipx (pip install pipx, then pipx ensurepath)
+pipx install graphifyy
+
+# Verify the CLI is on PATH
+graphify --version
+```
+
+After installation the harness detects it automatically (`Bun.which("graphify")`) during `install`/`refresh` and extracts into `<target-repo>/.harness/graphify-out/` with `GRAPHIFY_OUT=.harness/graphify-out graphify extract . --code-only`. Full CLI reference: [docs.graphify.com](https://docs.graphify.com).
 
 ## Issue Tracker Configuration (Agnostic)
 
