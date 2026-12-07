@@ -9,6 +9,7 @@ import { runUninstall } from "../../src/commands/uninstall.ts";
 import { runVerify } from "../../src/commands/verify.ts";
 import { getGitStatusPorcelain, runGit } from "../../src/lib/git.ts";
 import { findGraphifyBinary } from "../../src/lib/graphify.ts";
+import { toPosixPath } from "../../src/lib/paths.ts";
 import { CONFIG_REL_PATH, FEATURES_INDEX_REL_PATH } from "../../src/lib/types.ts";
 
 async function createTempGitRepo(prefix: string): Promise<string> {
@@ -55,7 +56,8 @@ describe("harness end-to-end lifecycle", () => {
       for (const linkDir of [".claude/skills", ".agents/skills"]) {
         const skillLink = path.join(repo, linkDir, "harness-work");
         expect((await lstat(skillLink)).isSymbolicLink()).toBe(true);
-        expect(await readlink(skillLink)).toBe("../../.harness/skills/harness-work");
+        // Windows returns native separators from readlink; the harness target is POSIX
+        expect(toPosixPath(await readlink(skillLink))).toBe("../../.harness/skills/harness-work");
       }
 
       const originalAgents = await Bun.file(path.join(repo, "AGENTS.md")).text();
@@ -114,7 +116,9 @@ describe("harness end-to-end lifecycle", () => {
       expect(await Bun.file(path.join(repo, "AGENTS.md")).text()).toBe(trackedAgentsContent);
       // Fallback rendered inside .harness/AGENTS.md and symlinked by CLAUDE.local.md
       expect(await Bun.file(path.join(repo, ".harness/AGENTS.md")).exists()).toBe(true);
-      expect(await readlink(path.join(repo, "CLAUDE.local.md"))).toBe(".harness/AGENTS.md");
+      expect(toPosixPath(await readlink(path.join(repo, "CLAUDE.local.md")))).toBe(
+        ".harness/AGENTS.md",
+      );
       // Git status stays completely clean
       expect(await getGitStatusPorcelain(repo)).toEqual([]);
     } finally {

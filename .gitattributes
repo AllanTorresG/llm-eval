@@ -1,0 +1,3 @@
+# Canonical LF line endings in the repo and on every checkout, so formatting
+# (biome) and manifest hashes stay platform-independent on Windows too.
+* text=auto eol=lf
