@@ -1,0 +1,35 @@
+# Changelog
+
+All notable changes to the harness tool. Versions are git-derived (`git describe`); see tags.
+
+## v0.1.0 — 2026-12-07
+
+### Features
+
+- git-derived versioning with stale-project detection and agentic release script
+- enforce inline display of visual evidence via display receipts
+- make issue tracker configuration agnostic with MCP, CLI, and HTTP/REST support
+- couple evidence to acceptance criteria (TDD for evidence)
+- expose harness skills to Agent Skills agents via .agents/skills symlinks
+- make pair programming the base methodology with plan-first, checkpoints, and role rotation
+- track work in Linear and expose skills to Claude Code as managed links
+- implement invisible agent harness CLI, templates, and SDLC skills
+
+### Fixes
+
+- make harness Windows-compatible (cmd.exe evidence spawn, graphify spawn seam, symlink drift, CRLF frontmatter)
+- use GRAPHIFY_OUT to keep Graphify output and cache inside .harness/
+- preserve graphify-meta on skip and guide explicit Graphify CLI queries
+
+### Other
+
+- Merge pull request #2 from AllanTorresG/fix/windows-compatibility
+- docs: document Graphify installation via the official graphifyy PyPI package
+- Merge pull request #1 from deleonn/pair-programming-model
+- docs: document evidence coupling in README pair programming model
+- merge: sync main (agents skills support) into pair-programming-model
+- docs: add workflow flow section to README
+- docs: add skills table to README
+- docs: add MCP fallback rule to use CLI or REST API when unavailable
+- refactor: make scanner, config, and skills fully tool- and language-agnostic
+- initial commit, docs without plan
