@@ -166,7 +166,11 @@ export async function captureEvidence(
     );
   }
 
-  const proc = Bun.spawn(["sh", "-c", command], {
+  // Windows has no POSIX shell; cmd.exe with /d /s /c is the equivalent
+  // single-command interpreter (/s preserves quoting of the command string).
+  const shellArgs =
+    process.platform === "win32" ? ["cmd.exe", "/d", "/s", "/c", command] : ["sh", "-c", command];
+  const proc = Bun.spawn(shellArgs, {
     cwd: repoRoot,
     stdout: "pipe",
     stderr: "pipe",

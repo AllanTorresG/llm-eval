@@ -1,5 +1,6 @@
 import { stat as fsStat, lstat, mkdir, readlink } from "node:fs/promises";
 import path from "node:path";
+import { toPosixPath } from "./paths.ts";
 import {
   type HarnessManifest,
   MANIFEST_REL_PATH,
@@ -70,7 +71,9 @@ export async function inspectManagedDrift(
         drifted.push(`${entry.path} (expected symlink, found regular file)`);
         continue;
       }
-      const actualTarget = await readlink(absPath);
+      // Windows stores/returns symlink targets with native separators; the manifest
+      // keeps portable POSIX targets, so normalize before comparing.
+      const actualTarget = toPosixPath(await readlink(absPath));
       if (entry.target && actualTarget !== entry.target) {
         drifted.push(`${entry.path} (symlink target "${actualTarget}" !== "${entry.target}")`);
       }

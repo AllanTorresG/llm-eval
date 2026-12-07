@@ -1,7 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import path from "node:path";
 import { getHarnessToolRoot } from "../../src/lib/paths.ts";
-import { loadGenericDocs, loadGenericSkills, renderAgentsContent } from "../../src/lib/renderer.ts";
+import {
+  loadGenericDocs,
+  loadGenericSkills,
+  renderAgentsContent,
+  renderInitialFeaturesIndex,
+} from "../../src/lib/renderer.ts";
 import type { ProjectConfig } from "../../src/lib/types.ts";
 
 describe("generic docs, skills, and AGENTS.md renderer", () => {
@@ -19,6 +24,15 @@ describe("generic docs, skills, and AGENTS.md renderer", () => {
     const docs = await loadGenericDocs();
     const names = docs.map((d) => d.name).sort();
     expect(names).toEqual(["evidence-spec.md", "feature-map-spec.md", "operating-model.md"]);
+    // Tool content must be LF-normalized regardless of the platform's git checkout settings,
+    // so files written to target repos (and their manifest hashes) stay platform-independent.
+    expect(docs.every((d) => !d.content.includes("\r"))).toBe(true);
+  });
+
+  test("renderInitialFeaturesIndex emits LF-normalized content", async () => {
+    const content = await renderInitialFeaturesIndex("sample-project");
+    expect(content).toContain("sample-project");
+    expect(content).not.toContain("\r");
   });
 
   test("renders AGENTS.md deterministically with zero leftover template placeholders", async () => {

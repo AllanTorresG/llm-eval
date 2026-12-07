@@ -14,6 +14,16 @@ export interface SkillDescriptor {
   content: string;
 }
 
+/**
+ * Reads a harness tool file (docs, skills, templates) with LF-normalized line endings, so
+ * content written to target repos — and its manifest hashes — never depend on the
+ * platform's git checkout settings (e.g. core.autocrlf=true on Windows).
+ */
+async function readToolTextFile(absPath: string): Promise<string> {
+  const raw = await Bun.file(absPath).text();
+  return raw.replace(/\r\n/g, "\n");
+}
+
 export interface RenderOptions {
   repoRoot: string;
   config: ProjectConfig;
@@ -61,7 +71,7 @@ export async function loadGenericDocs(): Promise<Array<{ name: string; content: 
 
   const docs: Array<{ name: string; content: string }> = [];
   for (const name of files) {
-    const content = await Bun.file(path.join(docsDir, name)).text();
+    const content = await readToolTextFile(path.join(docsDir, name));
     docs.push({ name, content });
   }
   return docs;
@@ -82,7 +92,7 @@ export async function loadGenericSkills(): Promise<SkillDescriptor[]> {
     if (!(await file.exists())) {
       continue;
     }
-    const content = await file.text();
+    const content = await readToolTextFile(skillFile);
     const meta = parseSkillFrontmatter(content, dirName);
     skills.push({
       name: meta.name,
@@ -243,7 +253,7 @@ export async function renderAgentsContent(
   existingAgentsTracked: boolean,
 ): Promise<string> {
   const templatePath = path.join(getHarnessToolRoot(), "templates", "AGENTS.template.md");
-  const template = await Bun.file(templatePath).text();
+  const template = await readToolTextFile(templatePath);
   const tracker = formatTrackerSections(config);
 
   const languagesSection =
@@ -318,7 +328,7 @@ export async function planSkillLinks(repoRoot: string): Promise<string[]> {
       const existing = await lstat(absPath).catch(() => null);
       if (existing) {
         if (!existing.isSymbolicLink()) continue;
-        if ((await readlink(absPath)) !== skillLinkTarget(skill.dirName)) continue;
+        if (toPosixPath(await readlink(absPath)) !== skillLinkTarget(skill.dirName)) continue;
       }
       links.push(relPath);
     }
@@ -344,7 +354,7 @@ export async function renderManagedArtifacts(options: RenderOptions): Promise<Re
   } = options;
   const toolRoot = getHarnessToolRoot();
 
-  const rtkTemplate = await Bun.file(path.join(toolRoot, "templates", "RTK.md")).text();
+  const rtkTemplate = await readToolTextFile(path.join(toolRoot, "templates", "RTK.md"));
   const docs = await loadGenericDocs();
   const skills = await loadGenericSkills();
   const agentsContent = await renderAgentsContent(
@@ -407,6 +417,6 @@ export async function renderManagedArtifacts(options: RenderOptions): Promise<Re
 
 export async function renderInitialFeaturesIndex(projectName: string): Promise<string> {
   const templatePath = path.join(getHarnessToolRoot(), "templates", "features-index.template.md");
-  const template = await Bun.file(templatePath).text();
+  const template = await readToolTextFile(templatePath);
   return template.split("{{PROJECT_NAME}}").join(projectName);
 }

@@ -45,29 +45,26 @@ describe("graphify metadata handling", () => {
     const tmp = await mkdtemp(path.join(os.tmpdir(), "harness-graphify-env-"));
     try {
       await runGit(tmp, ["init"]);
-      const fakeBin = path.join(tmp, ".harness", "fake-graphify.sh");
-      const recordedArgs = path.join(tmp, ".harness", "recorded-args.txt");
-      const recordedEnv = path.join(tmp, ".harness", "recorded-env.txt");
-      await mkdir(path.dirname(fakeBin), { recursive: true });
-      await Bun.write(
-        fakeBin,
-        [
-          "#!/bin/sh",
-          `printf '%s\\n' "$@" > "${recordedArgs}"`,
-          `printf '%s' "$GRAPHIFY_OUT" > "${recordedEnv}"`,
-          'mkdir -p "$2/$GRAPHIFY_OUT/cache"',
-          'echo "{}" > "$2/$GRAPHIFY_OUT/cache/stat-index.json"',
-          'echo \'{"nodes":[],"links":[]}\' > "$2/$GRAPHIFY_OUT/graph.json"',
-          "",
-        ].join("\n"),
-      );
-      await Bun.spawn(["chmod", "+x", fakeBin]).exited;
 
-      const meta = await runGraphify(tmp, { binaryPath: fakeBin });
+      // Cross-platform seam: the fake Graphify is an injected spawn function instead of
+      // a POSIX shell script, so the contract (env + exact args) is testable on Windows too.
+      let capturedCmd: string[] = [];
+      let capturedGraphifyOut: string | undefined;
+      const meta = await runGraphify(tmp, {
+        binaryPath: "fake-graphify",
+        spawnFn: async (cmd, spawnOptions) => {
+          capturedCmd = cmd;
+          capturedGraphifyOut = spawnOptions.env.GRAPHIFY_OUT;
+          await mkdir(path.join(tmp, GRAPHIFY_OUT_REL_DIR, "cache"), { recursive: true });
+          await Bun.write(path.join(tmp, GRAPHIFY_OUT_REL_DIR, "cache", "stat-index.json"), "{}");
+          await Bun.write(path.join(tmp, GRAPHIFY_GRAPH_REL_PATH), '{"nodes":[],"links":[]}');
+          return { exitCode: 0, stdout: "", stderr: "" };
+        },
+      });
+
       expect(meta.status).toBe("ready");
-      expect(await Bun.file(recordedEnv).text()).toBe(GRAPHIFY_OUT_REL_DIR);
-      const args = (await Bun.file(recordedArgs).text()).trim().split("\n");
-      expect(args).toEqual(["extract", tmp, "--code-only"]);
+      expect(capturedGraphifyOut).toBe(GRAPHIFY_OUT_REL_DIR);
+      expect(capturedCmd.slice(1)).toEqual(["extract", tmp, "--code-only"]);
       expect(await Bun.file(path.join(tmp, GRAPHIFY_GRAPH_REL_PATH)).exists()).toBe(true);
       expect(
         await Bun.file(path.join(tmp, "graphify-out", "cache", "stat-index.json")).exists(),

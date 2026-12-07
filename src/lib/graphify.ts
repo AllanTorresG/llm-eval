@@ -8,10 +8,45 @@ import {
   type GraphifyMeta,
 } from "./types.ts";
 
+export interface GraphifySpawnResult {
+  exitCode: number;
+  stdout: string;
+  stderr: string;
+}
+
+/**
+ * Executes the Graphify CLI. Tests can inject a fake via `spawnFn` so the
+ * env/args contract stays testable on platforms without POSIX shell scripts.
+ */
+export type GraphifySpawnFn = (
+  cmd: string[],
+  options: { cwd: string; env: Record<string, string | undefined> },
+) => Promise<GraphifySpawnResult>;
+
+async function defaultSpawnGraphify(
+  cmd: string[],
+  options: { cwd: string; env: Record<string, string | undefined> },
+): Promise<GraphifySpawnResult> {
+  const proc = Bun.spawn(cmd, {
+    cwd: options.cwd,
+    env: options.env,
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  const [stdout, stderr, exitCode] = await Promise.all([
+    new Response(proc.stdout).text(),
+    new Response(proc.stderr).text(),
+    proc.exited,
+  ]);
+  return { exitCode, stdout, stderr };
+}
+
 export interface GraphifyRunOptions {
   skip?: boolean;
   /** Override binary lookup for tests. */
   binaryPath?: string | null;
+  /** Override process execution for tests. */
+  spawnFn?: GraphifySpawnFn;
 }
 
 export function findGraphifyBinary(): string | null {
@@ -92,21 +127,17 @@ export async function runGraphify(
   // Use GRAPHIFY_OUT (Graphify's single source of truth for output + cache paths)
   // instead of `--out .harness`. `--out` leaks `<repo>/graphify-out/cache/stat-index.json`
   // on incremental runs because Graphify's detect_incremental() omits cache_root.
-  const proc = Bun.spawn([bin, "extract", repoRoot, "--code-only"], {
-    cwd: repoRoot,
-    env: {
-      ...process.env,
-      GRAPHIFY_OUT: GRAPHIFY_OUT_REL_DIR,
+  const spawnGraphify = options.spawnFn ?? defaultSpawnGraphify;
+  const { exitCode, stdout, stderr } = await spawnGraphify(
+    [bin, "extract", repoRoot, "--code-only"],
+    {
+      cwd: repoRoot,
+      env: {
+        ...process.env,
+        GRAPHIFY_OUT: GRAPHIFY_OUT_REL_DIR,
+      },
     },
-    stdout: "pipe",
-    stderr: "pipe",
-  });
-
-  const [stdout, stderr, exitCode] = await Promise.all([
-    new Response(proc.stdout).text(),
-    new Response(proc.stderr).text(),
-    proc.exited,
-  ]);
+  );
 
   const graphExists = await Bun.file(graphAbsPath).exists();
 
