@@ -9,6 +9,20 @@ import {
   isRecord,
 } from "./types.ts";
 
+/** Normalizes a raw acceptance-criterion id to the canonical `AC-<n>` form. */
+function normalizeAcId(raw: string): string {
+  const acMatch = raw
+    .trim()
+    .toUpperCase()
+    .match(/^AC-(\d+)$/);
+  if (!acMatch) {
+    throw new Error(
+      `Invalid acceptance-criterion id "${raw}": expected the form AC-<n> (e.g. AC-2).`,
+    );
+  }
+  return `AC-${acMatch[1]}`;
+}
+
 /** Extensions treated as evidence artifacts when scanning feature files for phantom links. */
 const EVIDENCE_EXT_RE = String.raw`(?:png|jpe?g|webp|gif|webm|mp4|mov|log|txt)`;
 
@@ -17,6 +31,20 @@ const EVIDENCE_REF_RE = new RegExp(
   String.raw`(?:[\w.@-]+/)*evidence/[\w.@/-]+\.` + EVIDENCE_EXT_RE,
   "gi",
 );
+
+/** Extensions of artifacts that must be rendered inline in the conversation (images/videos). */
+const VISUAL_EVIDENCE_EXT_RE = String.raw`(?:png|jpe?g|webp|gif|webm|mp4|mov)`;
+const VISUAL_EVIDENCE_PATH_RE = new RegExp(`${VISUAL_EVIDENCE_EXT_RE}$`, "i");
+
+/** True when an evidence artifact path is an image or video that humans must see inline. */
+export function isVisualEvidencePath(artifactPath: string): boolean {
+  return VISUAL_EVIDENCE_PATH_RE.test(artifactPath);
+}
+
+/** True when an evidence entry carries at least one visual (image/video) attachment. */
+export function hasVisualAttachments(entry: EvidenceEntry): boolean {
+  return entry.attachments.some((a) => isVisualEvidencePath(a.path));
+}
 
 /** Extracts stable acceptance-criterion ids (AC-1, AC-12, ...) from markdown content. */
 export function extractAcIds(content: string): string[] {
@@ -148,16 +176,7 @@ export async function captureEvidence(
   options: EvidenceCaptureOptions,
 ): Promise<EvidenceCaptureResult> {
   const { repoRoot, slug, command } = options;
-  const acMatch = options.acId
-    .trim()
-    .toUpperCase()
-    .match(/^AC-(\d+)$/);
-  if (!acMatch) {
-    throw new Error(
-      `Invalid acceptance-criterion id "${options.acId}": expected the form AC-<n> (e.g. AC-2).`,
-    );
-  }
-  const acId = `AC-${acMatch[1]}`;
+  const acId = normalizeAcId(options.acId);
 
   const featureAbs = path.join(repoRoot, ".harness", "features", `${slug}.md`);
   if (!(await Bun.file(featureAbs).exists())) {
@@ -238,4 +257,44 @@ export async function captureEvidence(
   const manifestPath = await writeEvidenceManifest(repoRoot, manifest);
 
   return { entry, manifestPath, ok: exitCode === 0 };
+}
+
+export interface EvidenceDisplayResult {
+  entry: EvidenceEntry;
+  manifestPath: string;
+}
+
+/**
+ * Records a display receipt: the agent confirms it rendered the visual evidence
+ * (screenshots/recordings) inline in the conversation for the human. `harness doctor`
+ * fails on visual evidence captured without a receipt. Re-capturing an AC replaces
+ * its entry and clears the receipt, so new screenshots must be shown again.
+ */
+export async function markEvidenceDisplayed(options: {
+  repoRoot: string;
+  slug: string;
+  acId: string;
+}): Promise<EvidenceDisplayResult> {
+  const { repoRoot, slug } = options;
+  const acId = normalizeAcId(options.acId);
+
+  const manifest = await readEvidenceManifest(repoRoot, slug);
+  if (!manifest) {
+    throw new Error(
+      `No evidence manifest for '${slug}'. Capture evidence first: harness evidence capture ${slug} ${acId} -- <command>`,
+    );
+  }
+  const entry = manifest.entries.find((e) => e.acId === acId);
+  if (!entry) {
+    throw new Error(`No captured evidence for ${acId} of '${slug}'.`);
+  }
+  if (!hasVisualAttachments(entry)) {
+    throw new Error(
+      `${acId} of '${slug}' has no image/video attachments; a display receipt is only required for visual evidence.`,
+    );
+  }
+
+  entry.displayedAt = new Date().toISOString();
+  const manifestPath = await writeEvidenceManifest(repoRoot, manifest);
+  return { entry, manifestPath };
 }

@@ -153,6 +153,12 @@ export interface EvidenceEntry {
   logSha256: string;
   /** Repo-relative paths of attached artifacts (screenshots, recordings). */
   attachments: Array<{ path: string; sha256: string }>;
+  /**
+   * ISO timestamp recorded by `harness evidence display` once the visual evidence
+   * was rendered inline in the conversation for the human. Required for entries
+   * with image/video attachments; re-capture clears it.
+   */
+  displayedAt?: string;
 }
 
 /** Per-slug evidence manifest written exclusively by `harness evidence capture`. */

@@ -4,7 +4,14 @@ import os from "node:os";
 import path from "node:path";
 import { runDoctor } from "../../src/commands/doctor.ts";
 import { runInstall } from "../../src/commands/install.ts";
-import { captureEvidence, extractAcIds, scanEvidenceLinks } from "../../src/lib/evidence.ts";
+import {
+  captureEvidence,
+  extractAcIds,
+  hasVisualAttachments,
+  isVisualEvidencePath,
+  markEvidenceDisplayed,
+  scanEvidenceLinks,
+} from "../../src/lib/evidence.ts";
 import { resolveGitRoot } from "../../src/lib/git.ts";
 import { runGit } from "../../src/lib/git.ts";
 
@@ -175,6 +182,64 @@ describe("evidence capture and coupling", () => {
       await captureEvidence({ repoRoot, slug: "time-off", acId: "AC-2", command: "echo ok" });
       const complete = await runDoctor(repo);
       expect(complete.checks.find((c) => c.id === "evidence.coupling")?.status).toBe("ok");
+    } finally {
+      await rm(repo, { recursive: true, force: true });
+    }
+  });
+
+  test("visual evidence requires a display receipt; doctor gates on it", async () => {
+    const repo = await createTempGitRepo("harness-display-");
+    try {
+      await runInstall({ targetDir: repo, nonInteractive: true, skipGraphify: true });
+      await writeFeatureFile(repo, "ui-flow", "# UI\n\n- [ ] AC-1: screenshot proof\n");
+      const repoRoot = await resolveGitRoot(repo);
+      await Bun.write(path.join(repo, "shot.png"), "fake-png");
+
+      // Classifiers
+      expect(isVisualEvidencePath(".harness/evidence/ui-flow/shot.png")).toBe(true);
+      expect(isVisualEvidencePath(".harness/evidence/ui-flow/clip.webm")).toBe(true);
+      expect(isVisualEvidencePath(".harness/evidence/ui-flow/AC-1.log")).toBe(false);
+
+      const captured = await captureEvidence({
+        repoRoot,
+        slug: "ui-flow",
+        acId: "AC-1",
+        command: "echo visual",
+        attachments: ["shot.png"],
+      });
+      expect(hasVisualAttachments(captured.entry)).toBe(true);
+      expect(captured.entry.displayedAt).toBeUndefined();
+
+      // Doctor fails: captured but never shown
+      const before = await runDoctor(repo);
+      const displayCheck = before.checks.find((c) => c.id === "evidence.display");
+      expect(displayCheck?.status).toBe("fail");
+      expect(displayCheck?.detail).toContain("ui-flow/AC-1");
+      expect(displayCheck?.detail).toContain("harness evidence display");
+      expect(before.ok).toBe(false);
+
+      // Non-visual entries need no receipt: markEvidenceDisplayed refuses them
+      expect(markEvidenceDisplayed({ repoRoot, slug: "ui-flow", acId: "AC-9" })).rejects.toThrow(
+        /No captured evidence/,
+      );
+
+      // Display receipt -> doctor passes the display gate again
+      const displayed = await markEvidenceDisplayed({ repoRoot, slug: "ui-flow", acId: "ac-1" });
+      expect(displayed.entry.displayedAt).toBeDefined();
+      const after = await runDoctor(repo);
+      const fixedCheck = after.checks.find((c) => c.id === "evidence.display");
+      expect(fixedCheck?.status).toBe("ok");
+
+      // Re-capturing replaces the entry and clears the receipt
+      await captureEvidence({
+        repoRoot,
+        slug: "ui-flow",
+        acId: "AC-1",
+        command: "echo visual-2",
+        attachments: ["shot.png"],
+      });
+      const recaptured = await runDoctor(repo);
+      expect(recaptured.checks.find((c) => c.id === "evidence.display")?.status).toBe("fail");
     } finally {
       await rm(repo, { recursive: true, force: true });
     }

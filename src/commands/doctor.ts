@@ -1,6 +1,6 @@
 import { readdir } from "node:fs/promises";
 import path from "node:path";
-import { readEvidenceManifest, scanEvidenceLinks } from "../lib/evidence.ts";
+import { hasVisualAttachments, readEvidenceManifest, scanEvidenceLinks } from "../lib/evidence.ts";
 import { getHeadCommit, resolveGitRoot } from "../lib/git.ts";
 import { readGraphifyMeta } from "../lib/graphify.ts";
 import { loadGenericSkills } from "../lib/renderer.ts";
@@ -8,6 +8,7 @@ import {
   CONFIG_REL_PATH,
   type DiagnosticCheck,
   type DoctorResult,
+  EVIDENCE_REL_DIR,
   FEATURES_INDEX_REL_PATH,
   GRAPHIFY_GRAPH_REL_PATH,
   GRAPHIFY_OUT_REL_DIR,
@@ -258,6 +259,39 @@ export async function runDoctor(targetDir: string): Promise<DoctorResult> {
       });
     }
   }
+
+  // 9. Evidence display: visual evidence (screenshots/recordings) must be rendered
+  //    inline in the conversation and acknowledged with `harness evidence display`
+  //    before any tracker status change. Captured-but-never-shown is a hard failure.
+  const evidenceDirAbs = path.join(repoRoot, EVIDENCE_REL_DIR);
+  const slugDirs = (await readdir(evidenceDirAbs, { withFileTypes: true }).catch(() => [])).filter(
+    (d) => d.isDirectory(),
+  );
+  const undisplayed: string[] = [];
+  let visualEntryCount = 0;
+  for (const dir of slugDirs) {
+    const manifest = await readEvidenceManifest(repoRoot, dir.name);
+    for (const entry of manifest?.entries ?? []) {
+      if (!hasVisualAttachments(entry)) continue;
+      visualEntryCount += 1;
+      if (!entry.displayedAt) {
+        undisplayed.push(
+          `${dir.name}/${entry.acId} (${entry.attachments.map((a) => a.path).join(", ")})`,
+        );
+      }
+    }
+  }
+  checks.push({
+    id: "evidence.display",
+    label: "Evidence display",
+    status: undisplayed.length === 0 ? "ok" : "fail",
+    detail:
+      undisplayed.length === 0
+        ? visualEntryCount > 0
+          ? `All ${visualEntryCount} visual evidence entr(ies) were rendered inline and receipts recorded.`
+          : "No visual evidence captured yet."
+        : `Captured but never shown to the human: ${undisplayed.join("; ")}. Read each attachment with your native image tool so it renders inline in the conversation, then run \`harness evidence display <slug> <AC-n>\`.`,
+  });
 
   const ok = checks.every((c) => c.status !== "fail");
   return { ok, checks };

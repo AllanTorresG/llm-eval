@@ -5,7 +5,12 @@ import { runInstall } from "./commands/install.ts";
 import { runRefresh } from "./commands/refresh.ts";
 import { runUninstall } from "./commands/uninstall.ts";
 import { runVerify } from "./commands/verify.ts";
-import { captureEvidence } from "./lib/evidence.ts";
+import {
+  captureEvidence,
+  hasVisualAttachments,
+  isVisualEvidencePath,
+  markEvidenceDisplayed,
+} from "./lib/evidence.ts";
 import { getHarnessVersion } from "./lib/paths.ts";
 import type { DiagnosticCheck } from "./lib/types.ts";
 
@@ -125,6 +130,11 @@ Commands:
                    Run <command> and record the outcome as evidence for the
                    feature's acceptance criterion. Use --attach <file> (repeatable)
                    to register screenshots/recordings produced by external tools.
+  evidence display <slug> <AC-n> [dir]
+                   Record a display receipt: the visual evidence (screenshots or
+                   recordings) was rendered inline in the conversation for the
+                   human. Required for image/video evidence before tracker status
+                   changes; "harness doctor" fails without it.
 
 Options:
   -y, --yes             Non-interactive install (accept scanner defaults)
@@ -248,14 +258,9 @@ async function main(): Promise<void> {
 
     case "evidence": {
       const [sub, slug, acId, dir] = args.positionals.slice(1);
-      if (sub !== "capture" || !slug || !acId) {
+      if ((sub !== "capture" && sub !== "display") || !slug || !acId) {
         console.error("Usage: harness evidence capture <slug> <AC-n> [dir] -- <command>");
-        process.exitCode = 1;
-        break;
-      }
-      const command = args.commandArgs.join(" ").trim();
-      if (!command) {
-        console.error("Missing command after -- (e.g. -- curl -s http://localhost:4311/api/x)");
+        console.error("       harness evidence display <slug> <AC-n> [dir]");
         process.exitCode = 1;
         break;
       }
@@ -271,6 +276,26 @@ async function main(): Promise<void> {
       }
       const { resolveGitRoot } = await import("./lib/git.ts");
       const repoRoot = await resolveGitRoot(targetDir);
+
+      if (sub === "display") {
+        const displayed = await markEvidenceDisplayed({ repoRoot, slug, acId });
+        if (args.json) {
+          console.log(JSON.stringify(displayed, null, 2));
+        } else {
+          console.log(
+            `[OK]  Display receipt recorded: ${displayed.entry.acId} of '${slug}' shown at ${displayed.entry.displayedAt}`,
+          );
+          console.log(`      manifest: ${displayed.manifestPath}`);
+        }
+        break;
+      }
+
+      const command = args.commandArgs.join(" ").trim();
+      if (!command) {
+        console.error("Missing command after -- (e.g. -- curl -s http://localhost:4311/api/x)");
+        process.exitCode = 1;
+        break;
+      }
       const result = await captureEvidence({
         repoRoot,
         slug,
@@ -290,6 +315,21 @@ async function main(): Promise<void> {
           console.log(
             `      attachments: ${result.entry.attachments.map((a) => a.path).join(", ")}`,
           );
+        }
+        if (hasVisualAttachments(result.entry)) {
+          const visual = result.entry.attachments
+            .filter((a) => isVisualEvidencePath(a.path))
+            .map((a) => a.path);
+          console.log("");
+          console.log("⚠  DISPLAY REQUIRED (evidence rule: show, don't file): render visual");
+          console.log("   evidence inline for the human BEFORE changing any tracker status:");
+          for (const p of visual) {
+            console.log(`      1. read this file with your native image tool: ${p}`);
+          }
+          console.log(
+            `      2. then record the receipt: harness evidence display ${slug} ${result.entry.acId}`,
+          );
+          console.log("   `harness doctor` fails on visual evidence without a display receipt.");
         }
       }
       if (!result.ok) process.exitCode = 1;

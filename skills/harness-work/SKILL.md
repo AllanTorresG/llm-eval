@@ -42,6 +42,7 @@ Follow this exact sequence for features, bug fixes, and refactors to minimize va
      harness evidence capture <slug> AC-<n> --attach shot.png -- <command>  # UI proof with screenshot
      ```
    - Use the runtime verification commands/tools configured under `verification` in `.harness/config.json` to exercise the real flow. A capture whose command exits non-zero is recorded as failed evidence, not as proof.
+   - **Show, don't file:** after capturing visual evidence (screenshots/recordings), render each attachment **inline in the conversation** with your native image-reading tool (e.g. `read` on the evidence path — works in Claude Code, pi, and opencode alike), then record the receipt: `harness evidence display <slug> AC-<n>`. `harness doctor` fails on visual evidence without a receipt.
    - Never reference in the feature file or tracker an artifact you have not verified exists (`harness doctor` fails on phantom links).
 
 7. **Record proof before status changes**
@@ -49,7 +50,7 @@ Follow this exact sequence for features, bug fixes, and refactors to minimize va
    - Post a concise summary of tests run and evidence captured on the tracker issue **before** moving it to the next workflow status (using the configured MCP, CLI, or HTTP/REST operation). Statuses are per-project/team—inspect the tracker's actual status list rather than assuming names like `In Review` or `Done`.
 
 8. **Close with a rendered delivery manifest (not a prose recap)**
-   - Run `harness doctor` and present the closing summary **rendered from its output and the evidence manifest**: one row per AC id — criterion, test status, evidence status (exit code, log path, freshness vs HEAD).
+   - Run `harness doctor` and present the closing summary **rendered from its output and the evidence manifest**: one row per AC id — criterion, test status, evidence status (exit code, log path, freshness vs HEAD), and display receipt for visual evidence.
    - Every ✔ must trace to a mechanical check, never to your own narration. The human audits the table, not the prose.
 
 9. **Commit only with human approval**
