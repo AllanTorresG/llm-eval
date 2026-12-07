@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import {
   bumpVersion,
   classifyBump,
+  extractChangelogSection,
   groupSubjects,
   parseArgs,
   prependChangelog,
@@ -73,10 +74,35 @@ describe("release script logic", () => {
       dryRun: true,
       yes: true,
       push: true,
+      gh: false,
       skipChecks: true,
       bumpOverride: "minor",
       help: false,
     });
+    expect(parseArgs(["--gh"]).gh).toBe(true);
     expect(() => parseArgs(["--nope"])).toThrow(/Unknown option/);
+  });
+
+  test("extractChangelogSection pulls the section body for release notes", () => {
+    const changelog = [
+      "# Changelog",
+      "",
+      "## v0.2.0 — 2026-12-08",
+      "",
+      "### Features",
+      "",
+      "- new thing",
+      "",
+      "## v0.1.0 — 2026-12-07",
+      "",
+      "### Features",
+      "",
+      "- old thing",
+      "",
+    ].join("\n");
+    expect(extractChangelogSection(changelog, "0.2.0")).toContain("- new thing");
+    expect(extractChangelogSection(changelog, "0.2.0")).not.toContain("old thing");
+    expect(extractChangelogSection(changelog, "0.1.0")).toContain("- old thing");
+    expect(extractChangelogSection(changelog, "9.9.9")).toBeNull();
   });
 });

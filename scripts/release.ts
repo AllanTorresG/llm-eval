@@ -15,11 +15,13 @@
  *   --dry-run            Print the plan (bump, version, changelog) without writing
  *   --yes                Skip the interactive confirmation
  *   --push               Push the branch and the new tag to origin
+ *   --gh                 Also create a GitHub Release (requires gh, authenticated)
  *   --skip-checks        Skip `bun run check` before releasing
  *   --major|--minor|--patch   Override the bump derived from commit types
  *   -h, --help           Show this help
  */
 
+import { rm } from "node:fs/promises";
 import path from "node:path";
 
 const TOOL_ROOT = path.resolve(import.meta.dir, "..");
@@ -30,6 +32,7 @@ interface ReleaseOptions {
   dryRun: boolean;
   yes: boolean;
   push: boolean;
+  gh: boolean;
   skipChecks: boolean;
   bumpOverride: Bump | null;
   help: boolean;
@@ -47,6 +50,7 @@ export function parseArgs(argv: string[]): ReleaseOptions {
     dryRun: false,
     yes: false,
     push: false,
+    gh: false,
     skipChecks: false,
     bumpOverride: null,
     help: false,
@@ -62,6 +66,9 @@ export function parseArgs(argv: string[]): ReleaseOptions {
         break;
       case "--push":
         options.push = true;
+        break;
+      case "--gh":
+        options.gh = true;
         break;
       case "--skip-checks":
         options.skipChecks = true;
@@ -175,6 +182,19 @@ export function prependChangelog(existing: string | null, section: string): stri
   const body = existing.replace(/^# Changelog\n/, "");
   const withoutHeader = body.replace(/^\n*/, "");
   return `${header}\n${section}\n${withoutHeader}`;
+}
+
+/** Extracts the body of the `## v<version>` section from CHANGELOG.md (heading excluded). */
+export function extractChangelogSection(changelog: string, version: string): string | null {
+  const lines = changelog.split("\n");
+  const start = lines.findIndex((line) => line.trim().startsWith(`## v${version}`));
+  if (start === -1) return null;
+  const end = lines.findIndex((line, i) => i > start && line.startsWith("## "));
+  const section = lines
+    .slice(start + 1, end === -1 ? lines.length : end)
+    .join("\n")
+    .trim();
+  return section === "" ? null : section;
 }
 
 async function run(cmd: string[], opts: { cwd?: string; inherit?: boolean } = {}): Promise<string> {
@@ -307,6 +327,18 @@ async function main(): Promise<void> {
   } else {
     console.log(`Push when ready: git push && git push origin ${tag}`);
   }
+
+  // 8. Optionally create a GitHub Release with the changelog section as notes.
+  if (options.gh) {
+    const notesPath = path.join(TOOL_ROOT, ".git", `RELEASE-NOTES-${version}.md`);
+    await Bun.write(notesPath, `# llm-eval harness ${tag}\n\n${section}`);
+    await run(["gh", "release", "create", tag, "--title", tag, "--notes-file", notesPath], {
+      inherit: true,
+    });
+    await rm(notesPath, { force: true });
+    console.log(`[OK]  Created GitHub Release ${tag}.`);
+  }
+
   console.log("\nNext: run `harness refresh` in every project with this harness installed.");
   console.log("(harness doctor now flags projects left on the previous version.)");
 }
