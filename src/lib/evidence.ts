@@ -63,6 +63,8 @@ export interface EvidenceLinkScan {
   missing: Array<{ fromFile: string; ref: string }>;
   /** Acceptance-criterion ids declared per feature file. */
   featureAcIds: Array<{ file: string; slug: string; acIds: string[] }>;
+  /** Every feature file scanned (including ones that declare no AC ids). */
+  featureFiles: Array<{ file: string; slug: string }>;
 }
 
 /**
@@ -76,11 +78,14 @@ export async function scanEvidenceLinks(
 ): Promise<EvidenceLinkScan> {
   const referenced: EvidenceLinkScan["referenced"] = [];
   const featureAcIds: EvidenceLinkScan["featureAcIds"] = [];
+  const featureFiles: EvidenceLinkScan["featureFiles"] = [];
   const files = await readdir(featureDirAbs, { withFileTypes: true }).catch(() => []);
   for (const file of files) {
     if (!file.isFile() || !file.name.endsWith(".md") || file.name === "INDEX.md") continue;
     const absPath = path.join(featureDirAbs, file.name);
     const content = await Bun.file(absPath).text();
+    const slug = file.name.replace(/\.md$/, "");
+    featureFiles.push({ file: `.harness/features/${file.name}`, slug });
     for (const match of content.matchAll(EVIDENCE_REF_RE)) {
       referenced.push({ fromFile: `.harness/features/${file.name}`, ref: match[0] });
     }
@@ -88,7 +93,7 @@ export async function scanEvidenceLinks(
     if (acIds.length > 0) {
       featureAcIds.push({
         file: `.harness/features/${file.name}`,
-        slug: file.name.replace(/\.md$/, ""),
+        slug,
         acIds,
       });
     }
@@ -114,7 +119,7 @@ export async function scanEvidenceLinks(
     if (!exists) missing.push(item);
   }
 
-  return { referenced, missing, featureAcIds };
+  return { referenced, missing, featureAcIds, featureFiles };
 }
 
 export async function readEvidenceManifest(
@@ -257,6 +262,89 @@ export async function captureEvidence(
   const manifestPath = await writeEvidenceManifest(repoRoot, manifest);
 
   return { entry, manifestPath, ok: exitCode === 0 };
+}
+
+export interface EvidenceBlockOptions {
+  repoRoot: string;
+  slug: string;
+  /** Acceptance-criterion id, normalized to `AC-<n>`. */
+  acId: string;
+  /** Why the evidence cannot be captured. Required — the gap must never be silent. */
+  reason: string;
+}
+
+export interface EvidenceBlockResult {
+  entry: EvidenceEntry;
+  manifestPath: string;
+}
+
+/**
+ * Records a blocked evidence entry: the acceptance criterion exists but its proof
+ * could not be captured (environment unreachable, credentials missing, …). This is
+ * the only legitimate way to close an AC without captured proof — it makes the gap
+ * explicit, auditable, and visible in `harness doctor` instead of an improvised
+ * downgrade. Capturing evidence for the same AC later replaces the blocked entry.
+ */
+export async function blockEvidence(options: EvidenceBlockOptions): Promise<EvidenceBlockResult> {
+  const { repoRoot, slug } = options;
+  const acId = normalizeAcId(options.acId);
+  const reason = options.reason.trim();
+  if (reason === "") {
+    throw new Error(
+      'A block reason is required: harness evidence block <slug> <AC-n> --reason "..."',
+    );
+  }
+
+  const featureAbs = path.join(repoRoot, ".harness", "features", `${slug}.md`);
+  if (!(await Bun.file(featureAbs).exists())) {
+    throw new Error(
+      `Missing .harness/features/${slug}.md — evidence must be coupled to a Feature Map entry.`,
+    );
+  }
+
+  const headCommit = await getHeadCommit(repoRoot);
+  const blockedAt = new Date().toISOString();
+  const evidenceDirRel = `${EVIDENCE_REL_DIR}/${slug}`;
+  const logRel = `${evidenceDirRel}/${acId}.blocked.log`;
+  const logAbs = path.join(repoRoot, logRel);
+
+  const logContent = [
+    "# harness evidence block",
+    `# acId: ${acId}`,
+    `# slug: ${slug}`,
+    `# reason: ${reason}`,
+    `# blockedAt: ${blockedAt}`,
+    `# headCommit: ${headCommit ?? "unknown"}`,
+    "",
+    "No evidence captured. This entry exists to make the gap explicit and auditable.",
+    "Capture real proof later with `harness evidence capture` to replace it.",
+    "",
+  ].join("\n");
+  await mkdir(path.dirname(logAbs), { recursive: true });
+  await Bun.write(logAbs, logContent);
+
+  const entry: EvidenceEntry = {
+    acId,
+    command: "",
+    exitCode: -1,
+    capturedAt: blockedAt,
+    headCommit: headCommit ?? undefined,
+    logPath: logRel,
+    logSha256: await sha256OfFile(logAbs),
+    attachments: [],
+    status: "blocked",
+    blockReason: reason,
+  };
+
+  const manifest = (await readEvidenceManifest(repoRoot, slug)) ?? {
+    schemaVersion: 1,
+    slug,
+    entries: [],
+  };
+  manifest.entries = [...manifest.entries.filter((e) => e.acId !== acId), entry];
+  const manifestPath = await writeEvidenceManifest(repoRoot, manifest);
+
+  return { entry, manifestPath };
 }
 
 export interface EvidenceDisplayResult {

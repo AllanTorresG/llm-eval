@@ -144,6 +144,15 @@ export interface EvidenceEntry {
   /** Exact shell command that was executed to produce this evidence. */
   command: string;
   exitCode: number;
+  /**
+   * `"blocked"` when the evidence could not be captured (environment unreachable,
+   * missing credentials, etc.) and `harness evidence block` recorded the reason.
+   * Undefined means a normal captured entry. Blocked entries satisfy
+   * `harness evidence gate` but are surfaced by `harness doctor` with their reason.
+   */
+  status?: "blocked";
+  /** Why the evidence is blocked; only set when `status === "blocked"`. */
+  blockReason?: string;
   capturedAt: string;
   /** Repository HEAD at capture time, to detect stale evidence. */
   headCommit?: string;
