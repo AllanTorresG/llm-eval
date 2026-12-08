@@ -1,6 +1,6 @@
 ---
 name: harness-work
-description: Standard In-work execution loop—read the issue from the configured tracker (MCP, CLI, or HTTP/REST), cross-reference Feature Map and Graphify, align on what and how, develop with TDD, capture evidence, update the tracker, and commit only with approval.
+description: Standard In-work execution loop—read the issue from the configured tracker (MCP, CLI, or HTTP/REST), cross-reference Feature Map and Graphify, align on what and how, develop with TDD, capture and present evidence in the session, and commit only with approval.
 ---
 
 # Harness Work (In-work Execution)
@@ -43,11 +43,14 @@ Follow this exact sequence for features, bug fixes, and refactors to minimize va
      ```
    - Use the runtime verification commands/tools configured under `verification` in `.harness/config.json` to exercise the real flow. A capture whose command exits non-zero is recorded as failed evidence, not as proof.
    - **Show, don't file:** after capturing visual evidence (screenshots/recordings), render each attachment **inline in the conversation** with your native image-reading tool (e.g. `read` on the evidence path — works in Claude Code, pi, and opencode alike), then record the receipt: `harness evidence display <slug> AC-<n>`. `harness doctor` fails on visual evidence without a receipt.
-   - Never reference in the feature file or tracker an artifact you have not verified exists (`harness doctor` fails on phantom links).
+   - **Blocked is a state, not an excuse:** if proof genuinely cannot be captured (environment unreachable, credentials missing), record `harness evidence block <slug> AC-<n> --reason "..."` and state the block explicitly in the recap. Never downgrade the bar (e.g. a weaker log presented as proof).
+   - Never reference in the feature file an artifact you have not verified exists (`harness doctor` fails on phantom links).
 
-7. **Record proof before status changes**
+7. **Gate the completion claim; the tracker is human-decided**
    - Update `.harness/features/<slug>.md` (and `INDEX.md`) with updated rules, code anchors, and AC-id evidence links (only capture-written paths).
-   - Post a concise summary of tests run and evidence captured on the tracker issue **before** moving it to the next workflow status (using the configured MCP, CLI, or HTTP/REST operation). Statuses are per-project/team—inspect the tracker's actual status list rather than assuming names like `In Review` or `Done`.
+   - Evidence is delivered **in this session**: captured artifacts, visual attachments rendered inline, and the recap in step 8. That is the proof; nothing else substitutes for it.
+   - Before **claiming completion** (before presenting the recap as done), run `harness evidence gate <slug>`. If it fails, do not claim completion — capture, display, or block until it passes.
+   - Anything in the tracker (comments with evidence, state moves) is **optional** and at the human's discretion; never post a completion/closing comment without explicit approval. Statuses are per-project/team—inspect the tracker's actual status list rather than assuming names like `In Review` or `Done`.
 
 8. **Close with a rendered delivery manifest (not a prose recap)**
    - Run `harness doctor` and present the closing summary **rendered from its output and the evidence manifest**: one row per AC id — criterion, test status, evidence status (exit code, log path, freshness vs HEAD), and display receipt for visual evidence.

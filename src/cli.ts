@@ -6,11 +6,13 @@ import { runRefresh } from "./commands/refresh.ts";
 import { runUninstall } from "./commands/uninstall.ts";
 import { runVerify } from "./commands/verify.ts";
 import {
+  blockEvidence,
   captureEvidence,
   hasVisualAttachments,
   isVisualEvidencePath,
   markEvidenceDisplayed,
 } from "./lib/evidence.ts";
+import { evaluateEvidenceGate } from "./lib/gate.ts";
 import { getHarnessVersion } from "./lib/paths.ts";
 import type { DiagnosticCheck } from "./lib/types.ts";
 
@@ -28,6 +30,8 @@ interface ParsedArgs {
   json: boolean;
   help: boolean;
   version: boolean;
+  strict: boolean;
+  reason: string;
   attach: string[];
 }
 
@@ -43,6 +47,8 @@ function parseArgs(argv: string[]): ParsedArgs {
     json: false,
     help: false,
     version: false,
+    strict: false,
+    reason: "",
     attach: [],
   };
 
@@ -97,6 +103,19 @@ function parseArgs(argv: string[]): ParsedArgs {
         i++;
         break;
       }
+      case "--strict": {
+        parsed.strict = true;
+        break;
+      }
+      case "--reason": {
+        const next = argv[i + 1];
+        if (!next) {
+          throw new Error("--reason requires a text argument");
+        }
+        parsed.reason = next;
+        i++;
+        break;
+      }
       default:
         if (arg.startsWith("-")) {
           throw new Error(`Unknown option: ${arg}`);
@@ -125,16 +144,28 @@ Commands:
   refresh [dir]     Re-render managed artifacts from .harness/config.json (resets drift)
   verify [dir]      Verify Git invisibility, symlinks, and MANIFEST.json checksums
   doctor [dir]      Audit repository readiness against INVENTORY.md and Inverted Pyramid
+                   (--strict: evidence gaps and undeclared ACs become failures; use in CI)
   uninstall [dir]   Remove managed harness artifacts and Git exclude block
+  evidence gate <slug> [dir]
+                   Mechanical gate that must pass BEFORE claiming completion in the
+                   conversation: every declared AC-<n> needs passing evidence at HEAD
+                   or an explicit block, and visual evidence must have a display
+                   receipt. The tracker is out of scope; commenting or moving ticket
+                   states is optional and human-decided.
   evidence capture <slug> <AC-n> [dir] -- <command>
                    Run <command> and record the outcome as evidence for the
                    feature's acceptance criterion. Use --attach <file> (repeatable)
                    to register screenshots/recordings produced by external tools.
+  evidence block <slug> <AC-n> [dir] --reason "..."
+                   Record that the evidence for an AC cannot be captured (unreachable
+                   environment, missing credentials, ...). The only legitimate way to
+                   close an AC without proof: explicit, auditable, surfaced by doctor.
+                   Capture real evidence later to replace it.
   evidence display <slug> <AC-n> [dir]
                    Record a display receipt: the visual evidence (screenshots or
                    recordings) was rendered inline in the conversation for the
-                   human. Required for image/video evidence before tracker status
-                   changes; "harness doctor" fails without it.
+                   human. Required for image/video evidence before claiming
+                   completion; "harness doctor" fails without it.
 
 Options:
   -y, --yes             Non-interactive install (accept scanner defaults)
@@ -143,6 +174,8 @@ Options:
   --graphify            Also re-run Graphify extraction during refresh
   --purge               With uninstall: also delete project-owned .harness/ files
   --attach <file>       With evidence capture: copy an existing artifact (e.g. screenshot)
+  --reason <text>       With evidence block: why the evidence cannot be captured (required)
+  --strict              With doctor: treat evidence warnings as failures (CI gate)
   --json                Emit machine-readable JSON output
   -v, --version         Show harness version
   -h, --help            Show this help message
@@ -226,7 +259,7 @@ async function main(): Promise<void> {
     }
 
     case "doctor": {
-      const result = await runDoctor(args.targetDir);
+      const result = await runDoctor(args.targetDir, { strict: args.strict });
       if (args.json) {
         console.log(JSON.stringify(result, null, 2));
       } else {
@@ -258,8 +291,61 @@ async function main(): Promise<void> {
 
     case "evidence": {
       const [sub, slug, acId, dir] = args.positionals.slice(1);
-      if ((sub !== "capture" && sub !== "display") || !slug || !acId) {
-        console.error("Usage: harness evidence capture <slug> <AC-n> [dir] -- <command>");
+      if (sub === "gate") {
+        // For gate the third positional is the target dir (there is no AC id).
+        let gateDir = process.cwd();
+        if (acId) {
+          const dirStat = await stat(acId).catch(() => null);
+          if (!dirStat?.isDirectory()) {
+            console.error("Usage: harness evidence gate <slug> [dir]");
+            process.exitCode = 1;
+            break;
+          }
+          gateDir = acId;
+        }
+        if (!slug) {
+          console.error("Usage: harness evidence gate <slug> [dir]");
+          process.exitCode = 1;
+          break;
+        }
+        const { resolveGitRoot } = await import("./lib/git.ts");
+        const gateRoot = await resolveGitRoot(gateDir);
+        const gate = await evaluateEvidenceGate(gateRoot, slug);
+        if (args.json) {
+          console.log(JSON.stringify(gate, null, 2));
+          if (!gate.ok) process.exitCode = 1;
+          break;
+        }
+        const icons: Record<string, string> = {
+          captured: "[OK]  ",
+          blocked: "[BLK] ",
+          missing: "[FAIL]",
+          failed: "[FAIL]",
+          stale: "[FAIL]",
+          undisplayed: "[FAIL]",
+        };
+        for (const row of gate.rows) {
+          console.log(`${icons[row.state]} ${row.acId}: ${row.detail}`);
+        }
+        if (gate.ok) {
+          const blockedCount = gate.rows.filter((r) => r.state === "blocked").length;
+          console.log(
+            blockedCount > 0
+              ? `\n[OK]  Evidence gate passed for '${slug}' (${blockedCount} blocked criterion/criteria with recorded reason). Present the completion recap rendered from this checklist; tracker comments and state moves are optional and human-decided.`
+              : `\n[OK]  Evidence gate passed for '${slug}'. Present the completion recap rendered from this checklist; tracker comments and state moves are optional and human-decided.`,
+          );
+        } else {
+          console.log(
+            `\n[FAIL] Evidence gate blocked for '${slug}'. Do NOT claim completion or present a completion summary until every row passes (capture, display, or explicit block).`,
+          );
+          process.exitCode = 1;
+        }
+        break;
+      }
+      if ((sub !== "capture" && sub !== "display" && sub !== "block") || !slug || !acId) {
+        console.error("Usage: harness evidence gate <slug> [dir]");
+        console.error("       harness evidence capture <slug> <AC-n> [dir] -- <command>");
+        console.error('       harness evidence block <slug> <AC-n> [dir] --reason "..."');
         console.error("       harness evidence display <slug> <AC-n> [dir]");
         process.exitCode = 1;
         break;
@@ -276,6 +362,32 @@ async function main(): Promise<void> {
       }
       const { resolveGitRoot } = await import("./lib/git.ts");
       const repoRoot = await resolveGitRoot(targetDir);
+
+      if (sub === "block") {
+        if (!args.reason.trim()) {
+          console.error(
+            'A block reason is required: harness evidence block <slug> <AC-n> --reason "..."',
+          );
+          process.exitCode = 1;
+          break;
+        }
+        const blocked = await blockEvidence({ repoRoot, slug, acId, reason: args.reason });
+        if (args.json) {
+          console.log(JSON.stringify(blocked, null, 2));
+        } else {
+          console.log(
+            `[BLK] ${blocked.entry.acId} of '${slug}' recorded as blocked: ${args.reason.trim()}`,
+          );
+          console.log(`      log: ${blocked.entry.logPath}`);
+          console.log(`      manifest: ${blocked.manifestPath}`);
+          console.log("");
+          console.log(
+            "   State this block explicitly in the session recap and in the feature file.",
+          );
+          console.log("   Capture real proof later with `harness evidence capture` to replace it.");
+        }
+        break;
+      }
 
       if (sub === "display") {
         const displayed = await markEvidenceDisplayed({ repoRoot, slug, acId });
@@ -322,7 +434,7 @@ async function main(): Promise<void> {
             .map((a) => a.path);
           console.log("");
           console.log("⚠  DISPLAY REQUIRED (evidence rule: show, don't file): render visual");
-          console.log("   evidence inline for the human BEFORE changing any tracker status:");
+          console.log("   evidence inline for the human BEFORE claiming completion:");
           for (const p of visual) {
             console.log(`      1. read this file with your native image tool: ${p}`);
           }

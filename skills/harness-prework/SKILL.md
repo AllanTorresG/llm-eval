@@ -32,4 +32,5 @@ Run this stage **before** modifying any production or test code. Assumes the har
 4. **Gate check before moving to `harness-work`**
    - Graphify graph is present and current.
    - Feature Map entry exists and reflects agreed business behavior.
+   - Every acceptance criterion (`AC-<n>`) the task touches has its **evidence type decided** (executable proof vs. visual proof) and its capture path known (how to reach the screen, which command exercises it) — recorded in the feature file. The evidence plan is agreed with the human **before** writing code, not discovered at the end.
    - No harness files appear in `git status`.

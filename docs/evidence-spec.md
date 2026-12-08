@@ -64,11 +64,44 @@ shown again. Receipts are only required for entries with image/video attachments
 The session closing recap is **rendered from the manifest**, not written from memory:
 list each AC with its test and evidence status exactly as `doctor` reports them.
 
+## Blocked Evidence Protocol
+
+When proof **cannot** be captured (environment unreachable, missing credentials, external
+service down, …), the gap must be explicit and auditable — never improvised downgraded
+into a passing log:
+
+```bash
+harness evidence block <slug> <AC-n> --reason "staging DB unreachable from dev machine"
+```
+
+This writes a `blocked` entry (with reason, timestamp, HEAD) to the manifest. Blocked
+entries satisfy `harness evidence gate` but `harness doctor` keeps them visible with their
+reason, and the session recap must state them as blocked — not as passing. Later, capturing
+real evidence for the same AC replaces the blocked entry. If a block reason is not a real
+environmental constraint, it is a rule violation: surface it to the human.
+
+## Evidence Gate (session completion)
+
+Before **claiming completion** in the conversation (before the closing recap is presented
+as done), run:
+
+```bash
+harness evidence gate <slug>
+```
+
+It fails mechanically when any declared `AC-<n>` lacks passing evidence at HEAD or an
+explicit block, or when visual evidence was never displayed in the session. Evidence is
+**provided by the agent in the session** (captured, rendered inline, recap rendered from
+the manifest) — that is the proof, and the gate is its checklist. The issue tracker is out
+of scope: commenting there or moving ticket states is **optional** and human-decided; never
+post a completion/closing comment without human approval.
+
 ## Evidence Rules
 
-1. **Evidence before status transitions:** Capture and verify proof *before* moving a work item to `In Review`, `Testing`, or `Done`, and before claiming completion.
+1. **Evidence delivered in the session, before completion claims:** Deliver proof in the conversation — captured, rendered, recapped — before claiming completion. `harness evidence gate <slug>` enforces this mechanically. Tracker state moves are downstream and human-decided.
 2. **UI changes require visual proof:** Use the runtime verification commands or tools configured in `.harness/config.json` to exercise the real flow and save screenshots/videos.
 3. **API / CLI / library changes require executable proof:** Record passing test runs and representative command/response outputs.
-4. **Link, never bloat:** Reference exact evidence file paths (only paths the capture tool wrote or `--attach` registered) in the tracker issue comment and the corresponding `.harness/features/<slug>.md` entry. Never reference an artifact you have not verified exists.
-5. **Show, don't file:** Visual evidence must be rendered inline in the conversation for the human **before** any status change, and acknowledged with `harness evidence display <slug> <AC-n>`. `harness doctor` fails on visual evidence without a receipt.
-6. **Stay invisible:** All evidence stays under `.harness/evidence/` (excluded from Git via `info/exclude`).
+4. **Link, never bloat:** Reference exact evidence file paths (only paths the capture tool wrote or `--attach` registered) in the corresponding `.harness/features/<slug>.md` entry. Never reference an artifact you have not verified exists. Referencing them in a tracker comment is optional and human-decided.
+5. **Show, don't file:** Visual evidence must be rendered inline in the conversation for the human **before** claiming completion, and acknowledged with `harness evidence display <slug> <AC-n>`. `harness doctor` fails on visual evidence without a receipt.
+6. **Blocked is a state, not an excuse:** If proof cannot be captured, record it with `harness evidence block` and state it explicitly. Never substitute a weaker artifact and present it as proof.
+7. **Stay invisible:** All evidence stays under `.harness/evidence/` (excluded from Git via `info/exclude`).

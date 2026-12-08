@@ -18,7 +18,19 @@ import {
 } from "../lib/types.ts";
 import { runVerify } from "./verify.ts";
 
-export async function runDoctor(targetDir: string): Promise<DoctorResult> {
+export interface DoctorOptions {
+  /**
+   * Strict mode (CI gate): escalates evidence-related warnings to failures —
+   * uncoupled/stale acceptance criteria and feature files without declared ACs.
+   */
+  strict?: boolean;
+}
+
+export async function runDoctor(
+  targetDir: string,
+  options: DoctorOptions = {},
+): Promise<DoctorResult> {
+  const strict = options.strict === true;
   const repoRoot = await resolveGitRoot(targetDir);
   const verify = await runVerify(repoRoot);
   const checks: DiagnosticCheck[] = [...verify.checks];
@@ -208,9 +220,28 @@ export async function runDoctor(targetDir: string): Promise<DoctorResult> {
   });
 
   // 8. Evidence coupling: feature files declare AC-<n> criteria; each must have a
-  //    passing entry in the evidence manifest captured by `harness evidence capture`.
+  //    passing entry in the evidence manifest captured by `harness evidence capture`,
+  //    or an explicit blocked entry with a reason. In strict mode, gaps fail.
   const featureDirAbs = path.join(repoRoot, ".harness", "features");
   const linkScan = await scanEvidenceLinks(repoRoot, featureDirAbs);
+
+  const acIdsBySlug = new Map(linkScan.featureAcIds.map((f) => [f.slug, f.acIds]));
+  const featuresWithoutAc = linkScan.featureFiles.filter((f) => !acIdsBySlug.has(f.slug));
+  checks.push({
+    id: "evidence.ac_declaration",
+    label: "Acceptance criteria declared",
+    status: featuresWithoutAc.length === 0 ? "ok" : strict ? "fail" : "warn",
+    detail:
+      featuresWithoutAc.length === 0
+        ? "Every feature file declares AC-<n> acceptance criteria."
+        : `Feature file(s) declare no acceptance criteria: ${featuresWithoutAc
+            .map((f) => f.file)
+            .join(
+              ", ",
+            )}. Declare AC-<n> ids — they couple each criterion to a test and an evidence capture, and \`harness evidence gate\` refuses completion claims without them.${
+            strict ? " (strict mode: this is a failure)" : ""
+          }`,
+  });
 
   checks.push({
     id: "evidence.links",
@@ -236,6 +267,7 @@ export async function runDoctor(targetDir: string): Promise<DoctorResult> {
   } else {
     const gaps: string[] = [];
     const stale: string[] = [];
+    const blocked: string[] = [];
     for (const feature of linkScan.featureAcIds) {
       const manifest = await readEvidenceManifest(repoRoot, feature.slug);
       const entriesByAc = new Map(manifest?.entries.map((e) => [e.acId, e]) ?? []);
@@ -243,6 +275,10 @@ export async function runDoctor(targetDir: string): Promise<DoctorResult> {
         const entry = entriesByAc.get(acId);
         if (!entry) {
           gaps.push(`${feature.slug}: ${acId} has no captured evidence`);
+          continue;
+        }
+        if (entry.status === "blocked") {
+          blocked.push(`${feature.slug}/${acId}: ${entry.blockReason ?? "(no reason recorded)"}`);
           continue;
         }
         if (entry.exitCode !== 0) {
@@ -259,29 +295,35 @@ export async function runDoctor(targetDir: string): Promise<DoctorResult> {
       checks.push({
         id: "evidence.coupling",
         label: "Evidence / acceptance-criteria coupling",
-        status: "warn",
+        status: strict ? "fail" : "warn",
         detail: `${gaps.join("; ")}. Capture with \`harness evidence capture <slug> <AC-n> -- <command>\`.`,
       });
     } else if (stale.length > 0) {
       checks.push({
         id: "evidence.coupling",
         label: "Evidence / acceptance-criteria coupling",
-        status: "warn",
-        detail: `All criteria covered, but evidence is stale: ${stale.join("; ")}. Re-capture after the latest commit.`,
+        status: strict ? "fail" : "warn",
+        detail: `All criteria covered, but evidence is stale: ${stale.join("; ")}. Re-capture after the latest commit.${
+          strict ? " (strict mode: this is a failure)" : ""
+        }`,
       });
     } else {
+      const blockedNote =
+        blocked.length > 0
+          ? ` ${blocked.length} criterion/criteria explicitly blocked (see \`harness doctor --json\` manifest entries): ${blocked.join("; ")}. Blocked entries satisfy \`harness evidence gate\` but stay visible here.`
+          : "";
       checks.push({
         id: "evidence.coupling",
         label: "Evidence / acceptance-criteria coupling",
         status: "ok",
-        detail: `Every declared AC-<n> criterion has passing evidence captured at HEAD (${headCommit ?? "unknown"}).`,
+        detail: `Every declared AC-<n> criterion has passing evidence captured at HEAD (${headCommit ?? "unknown"}).${blockedNote}`,
       });
     }
   }
 
   // 9. Evidence display: visual evidence (screenshots/recordings) must be rendered
   //    inline in the conversation and acknowledged with `harness evidence display`
-  //    before any tracker status change. Captured-but-never-shown is a hard failure.
+  //    before claiming completion. Captured-but-never-shown is a hard failure.
   const evidenceDirAbs = path.join(repoRoot, EVIDENCE_REL_DIR);
   const slugDirs = (await readdir(evidenceDirAbs, { withFileTypes: true }).catch(() => [])).filter(
     (d) => d.isDirectory(),

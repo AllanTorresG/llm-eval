@@ -5,6 +5,7 @@ import path from "node:path";
 import { runDoctor } from "../../src/commands/doctor.ts";
 import { runInstall } from "../../src/commands/install.ts";
 import {
+  blockEvidence,
   captureEvidence,
   extractAcIds,
   hasVisualAttachments,
@@ -12,8 +13,8 @@ import {
   markEvidenceDisplayed,
   scanEvidenceLinks,
 } from "../../src/lib/evidence.ts";
-import { resolveGitRoot } from "../../src/lib/git.ts";
-import { runGit } from "../../src/lib/git.ts";
+import { evaluateEvidenceGate } from "../../src/lib/gate.ts";
+import { resolveGitRoot, runGit } from "../../src/lib/git.ts";
 
 async function createTempGitRepo(prefix: string): Promise<string> {
   const dir = await mkdtemp(path.join(os.tmpdir(), prefix));
@@ -240,6 +241,172 @@ describe("evidence capture and coupling", () => {
       });
       const recaptured = await runDoctor(repo);
       expect(recaptured.checks.find((c) => c.id === "evidence.display")?.status).toBe("fail");
+    } finally {
+      await rm(repo, { recursive: true, force: true });
+    }
+  });
+
+  test("evidence block records an explicit gap with reason; doctor keeps it visible", async () => {
+    const repo = await createTempGitRepo("harness-evidence-block-");
+    try {
+      await runInstall({ targetDir: repo, nonInteractive: true, skipGraphify: true });
+      await writeFeatureFile(
+        repo,
+        "time-off",
+        "# Time Off\n\n- [ ] AC-1: approve works\n- [ ] AC-2: reject is blocked upstream\n",
+      );
+      const repoRoot = await resolveGitRoot(repo);
+
+      // Empty reason is rejected
+      await expect(
+        blockEvidence({ repoRoot, slug: "time-off", acId: "AC-2", reason: "  " }),
+      ).rejects.toThrow(/block reason is required/);
+
+      const blocked = await blockEvidence({
+        repoRoot,
+        slug: "time-off",
+        acId: "AC-2",
+        reason: "staging DB unreachable from dev machine",
+      });
+      expect(blocked.entry.status).toBe("blocked");
+      expect(blocked.entry.blockReason).toContain("staging DB unreachable");
+      expect(await Bun.file(path.join(repo, blocked.entry.logPath)).exists()).toBe(true);
+
+      await captureEvidence({ repoRoot, slug: "time-off", acId: "AC-1", command: "echo ok" });
+
+      // Doctor: coupling stays ok (blocked satisfies coverage) but the reason is surfaced
+      const result = await runDoctor(repo);
+      const coupling = result.checks.find((c) => c.id === "evidence.coupling");
+      expect(coupling?.status).toBe("ok");
+      expect(coupling?.detail).toContain("blocked");
+      expect(coupling?.detail).toContain("staging DB unreachable");
+
+      // Capture real evidence later replaces the blocked entry
+      await captureEvidence({ repoRoot, slug: "time-off", acId: "AC-2", command: "echo ok" });
+      const after = await runDoctor(repo);
+      const fixed = after.checks.find((c) => c.id === "evidence.coupling");
+      expect(fixed?.status).toBe("ok");
+      expect(fixed?.detail).not.toContain("blocked");
+    } finally {
+      await rm(repo, { recursive: true, force: true });
+    }
+  });
+
+  test("strict doctor escalates evidence gaps and undeclared ACs to failures", async () => {
+    const repo = await createTempGitRepo("harness-doctor-strict-");
+    try {
+      await runInstall({ targetDir: repo, nonInteractive: true, skipGraphify: true });
+      await writeFeatureFile(
+        repo,
+        "time-off",
+        "# Time Off\n\n- [ ] AC-1: approve works\n- [ ] AC-2: reject works\n",
+      );
+      await writeFeatureFile(repo, "no-acs", "# No ACs\n\nJust prose.\n");
+
+      // Default: gaps warn, doctor may still be ok
+      const loose = await runDoctor(repo);
+      expect(loose.checks.find((c) => c.id === "evidence.coupling")?.status).toBe("warn");
+      expect(loose.checks.find((c) => c.id === "evidence.ac_declaration")?.status).toBe("warn");
+
+      // Strict: both become failures and doctor is not ok
+      const strict = await runDoctor(repo, { strict: true });
+      expect(strict.checks.find((c) => c.id === "evidence.coupling")?.status).toBe("fail");
+      expect(strict.checks.find((c) => c.id === "evidence.ac_declaration")?.status).toBe("fail");
+      expect(strict.ok).toBe(false);
+    } finally {
+      await rm(repo, { recursive: true, force: true });
+    }
+  });
+
+  test("evidence gate blocks completion claims without evidence and passes with captures or blocks", async () => {
+    const repo = await createTempGitRepo("harness-tracker-gate-");
+    try {
+      await runInstall({ targetDir: repo, nonInteractive: true, skipGraphify: true });
+      await writeFeatureFile(
+        repo,
+        "time-off",
+        "# Time Off\n\n- [ ] AC-1: approve works\n- [ ] AC-2: reject works\n",
+      );
+      const repoRoot = await resolveGitRoot(repo);
+
+      // No evidence yet -> gate fails
+      const empty = await evaluateEvidenceGate(repoRoot, "time-off");
+      expect(empty.ok).toBe(false);
+      expect(empty.rows.every((r) => r.state === "missing")).toBe(true);
+
+      // Unknown slug -> throws
+      await expect(evaluateEvidenceGate(repoRoot, "ghost")).rejects.toThrow(
+        /Missing \.harness\/features\/ghost\.md/,
+      );
+
+      // Failing command does not satisfy the gate
+      await captureEvidence({ repoRoot, slug: "time-off", acId: "AC-1", command: "exit 7" });
+      const failing = await evaluateEvidenceGate(repoRoot, "time-off");
+      expect(failing.rows.find((r) => r.acId === "AC-1")?.state).toBe("failed");
+      expect(failing.ok).toBe(false);
+
+      // Passing capture + explicit block -> gate passes, blocked row visible
+      await captureEvidence({ repoRoot, slug: "time-off", acId: "AC-1", command: "echo ok" });
+      await blockEvidence({
+        repoRoot,
+        slug: "time-off",
+        acId: "AC-2",
+        reason: "reject endpoint down",
+      });
+      const satisfied = await evaluateEvidenceGate(repoRoot, "time-off");
+      expect(satisfied.ok).toBe(true);
+      expect(satisfied.rows.find((r) => r.acId === "AC-2")?.state).toBe("blocked");
+
+      // Stale evidence (HEAD moved after capture) fails the gate.
+      // NB: write to a tracked file — .harness/ is git-excluded by the harness.
+      await Bun.write(path.join(repo, "README.md"), "# Temp Repo\n\nchanged\n");
+      await runGit(repo, ["add", "README.md"]);
+      await runGit(repo, ["commit", "-m", "move HEAD"]);
+      const stale = await evaluateEvidenceGate(repoRoot, "time-off");
+      expect(stale.rows.find((r) => r.acId === "AC-1")?.state).toBe("stale");
+      expect(stale.ok).toBe(false);
+    } finally {
+      await rm(repo, { recursive: true, force: true });
+    }
+  });
+
+  test("evidence gate requires visual evidence to be displayed in-session", async () => {
+    const repo = await createTempGitRepo("harness-gate-display-");
+    try {
+      await runInstall({ targetDir: repo, nonInteractive: true, skipGraphify: true });
+      await writeFeatureFile(repo, "ui-flow", "# UI\n\n- [ ] AC-1: screenshot proof\n");
+      const repoRoot = await resolveGitRoot(repo);
+      await Bun.write(path.join(repo, "shot.png"), "fake-png");
+      await captureEvidence({
+        repoRoot,
+        slug: "ui-flow",
+        acId: "AC-1",
+        command: "echo visual",
+        attachments: ["shot.png"],
+      });
+
+      const before = await evaluateEvidenceGate(repoRoot, "ui-flow");
+      expect(before.rows[0]?.state).toBe("undisplayed");
+      expect(before.ok).toBe(false);
+
+      await markEvidenceDisplayed({ repoRoot, slug: "ui-flow", acId: "AC-1" });
+      const after = await evaluateEvidenceGate(repoRoot, "ui-flow");
+      expect(after.ok).toBe(true);
+    } finally {
+      await rm(repo, { recursive: true, force: true });
+    }
+  });
+
+  test("evidence gate refuses features with no declared acceptance criteria", async () => {
+    const repo = await createTempGitRepo("harness-gate-noac-");
+    try {
+      await runInstall({ targetDir: repo, nonInteractive: true, skipGraphify: true });
+      await writeFeatureFile(repo, "no-acs", "# No ACs\n\nJust prose.\n");
+      const repoRoot = await resolveGitRoot(repo);
+
+      const gate = await evaluateEvidenceGate(repoRoot, "no-acs");
+      expect(gate.ok).toBe(false);
+      expect(gate.rows[0]?.detail).toContain("no AC-<n>");
     } finally {
       await rm(repo, { recursive: true, force: true });
     }
