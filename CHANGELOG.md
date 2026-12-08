@@ -2,6 +2,19 @@
 
 All notable changes to the harness tool. Versions are git-derived (`git describe`); see tags.
 
+## v0.2.0 — 2026-12-08
+
+### Features
+
+- enforce in-session evidence delivery via evidence gate, blocked state, and strict doctor
+- optional GitHub Release creation via --gh flag
+
+### Other
+
+- Merge pull request #3 from deleonn/feat/evidence-gate-in-session
+
+All notable changes to the harness tool. Versions are git-derived (`git describe`); see tags.
+
 ## v0.1.0 — 2026-12-07
 
 ### Features
