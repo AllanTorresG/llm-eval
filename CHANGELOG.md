@@ -2,6 +2,22 @@
 
 All notable changes to the harness tool. Versions are git-derived (`git describe`); see tags.
 
+## v0.4.0 — 2026-12-09
+
+### Features
+
+- add harness-discovery skill
+
+### Fixes
+
+- avoid extra trailing newline when release updates package.json
+
+### Other
+
+- Merge pull request #5 from deleonn/feat/harness-discovery
+
+All notable changes to the harness tool. Versions are git-derived (`git describe`); see tags.
+
 ## v0.3.1 — 2026-12-09
 
 ### Fixes
