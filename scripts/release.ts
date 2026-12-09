@@ -312,7 +312,7 @@ async function main(): Promise<void> {
   const pkgText = await Bun.file(pkgPath).text();
   await Bun.write(
     pkgPath,
-    `${pkgText.replace(/"version":\s*"[^"]*"/, `"version": "${version}"`)}\n`,
+    `${pkgText.trimEnd().replace(/"version":\s*"[^"]*"/, `"version": "${version}"`)}\n`,
   );
   await run(["git", "add", "CHANGELOG.md", "package.json"]);
   await run(["git", "commit", "-m", `chore(release): ${tag}`]);
