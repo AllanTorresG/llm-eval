@@ -2,6 +2,20 @@
 
 All notable changes to the harness tool. Versions are git-derived (`git describe`); see tags.
 
+## v0.3.0 — 2026-12-09
+
+### Features
+
+- split harness-work into work → prove → close pipeline
+- couple evidence type to AC declarations across capture, gate, and doctor
+
+### Other
+
+- Merge pull request #4 from deleonn/feat/evidence-type-coupling
+- refactor: rename harness-prove skill to harness-verify
+
+All notable changes to the harness tool. Versions are git-derived (`git describe`); see tags.
+
 ## v0.2.0 — 2026-12-08
 
 ### Features
