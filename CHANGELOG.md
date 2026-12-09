@@ -2,6 +2,14 @@
 
 All notable changes to the harness tool. Versions are git-derived (`git describe`); see tags.
 
+## v0.3.1 — 2026-12-09
+
+### Fixes
+
+- avoid double v prefix in verify version label
+
+All notable changes to the harness tool. Versions are git-derived (`git describe`); see tags.
+
 ## v0.3.0 — 2026-12-09
 
 ### Features
