@@ -10,12 +10,13 @@ import {
 import type { ProjectConfig } from "../../src/lib/types.ts";
 
 describe("generic docs, skills, and AGENTS.md renderer", () => {
-  test("loads all 6 expected workflow skills with valid frontmatter", async () => {
+  test("loads all 7 expected workflow skills with valid frontmatter", async () => {
     const skills = await loadGenericSkills();
     const names = skills.map((s) => s.name).sort();
     expect(names).toEqual([
       "harness-audit",
       "harness-close",
+      "harness-discovery",
       "harness-onboard",
       "harness-prework",
       "harness-verify",
@@ -99,6 +100,7 @@ describe("generic docs, skills, and AGENTS.md renderer", () => {
     expect(renderedA).toContain("Use REST API because no MCP is installed.");
     expect(renderedA).toContain("Widget");
     expect(renderedA).toContain("Shell Discipline (RTK)");
+    expect(renderedA).toContain("harness-discovery");
     expect(renderedA).toContain("harness-work");
   });
 });

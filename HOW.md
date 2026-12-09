@@ -60,6 +60,7 @@ These two artifacts are the core of the workflow: **Graphify** helps the agent u
 
 - **Feature map:** Lives in `.harness/features/` and is built with human guidance for both new and existing projects. Pairing it with a glossary in `AGENTS.md` keeps human and agent speaking the same language. Once a feature is implemented or updated, its feature map entry is updated along with verification evidence (screenshots and videos).
 - **Graphify:** Generated deterministically using Graphify's own tooling.
+- **Discovery (`harness-discovery`):** The on-demand glue between engineer and agent built on top of both artifacts. When an engineer wants to understand how any platform feature works from a product perspective with verified code anchors, `harness-discovery` combines the Feature Map and Graphify—and if the feature is not mapped yet, maps it first (with human validation) following `.harness/docs/feature-map-spec.md`.
 
 ## Workflow Stages
 
