@@ -41,7 +41,7 @@ This file routes coding agents (`Claude Code`, `pi`, `opencode`) to the local ha
 {{EXISTING_INSTRUCTIONS_SECTION}}
 ## Workflow Skills (`.harness/skills/`)
 
-Lifecycle: `harness-onboard` (once per repo) → `harness-prework` (before code) → `harness-work` (build + interim evidence) → `harness-verify` (evidence gate + checks — the only path to a completion claim) → `harness-close` (commit + Feature Map update + final evidence + doctor-rendered recap) → optionally `harness-audit`. Follow the stage-appropriate skill instead of improvising:
+Lifecycle: `harness-onboard` (once per repo) → `harness-prework` (before code) → `harness-work` (build + interim evidence) → `harness-verify` (evidence gate + checks — the only path to a completion claim) → `harness-close` (commit + Feature Map update + final evidence + doctor-rendered recap) → optionally `harness-audit`. On-demand orientation: `harness-discovery` (explore any feature from a product perspective with verified code anchors; maps unmapped features first). Follow the stage-appropriate skill instead of improvising:
 
 {{SKILLS_SECTION}}
 
@@ -51,6 +51,7 @@ The canonical Graphify directory is `.harness/graphify-out/`. Always pass `--gra
 
 - `graphify query "<question>" --graph .harness/graphify-out/graph.json --budget 1500`
 - `graphify explain "<symbol-or-file>" --graph .harness/graphify-out/graph.json`
+- `graphify path "<from-symbol>" "<to-symbol>" --graph .harness/graphify-out/graph.json`
 - `graphify affected "<symbol-or-file>" --graph .harness/graphify-out/graph.json`
 - Refresh when stale: `GRAPHIFY_OUT=.harness/graphify-out graphify extract . --code-only` (or `harness refresh --graphify`)
 
