@@ -137,6 +137,15 @@ export const GRAPHIFY_GRAPH_REL_PATH = ".harness/graphify-out/graph.json";
 export const FEATURES_INDEX_REL_PATH = ".harness/features/INDEX.md";
 export const EVIDENCE_REL_DIR = ".harness/evidence";
 
+/**
+ * Evidence kind an acceptance criterion declares in the feature file:
+ * `[exec]` executable proof (test/command output), `[ui]` visual proof
+ * (screenshot/recording), `[both]` either kind alone is insufficient.
+ * Undeclared ACs default to `"exec"` for gate purposes but `harness doctor`
+ * surfaces them as declaration debt.
+ */
+export type AcEvidenceType = "exec" | "ui" | "both";
+
 /** One captured evidence record: a real command run (or attached artifact) proving an acceptance criterion. */
 export interface EvidenceEntry {
   /** Stable acceptance-criterion id from the feature file (e.g. `AC-2`). */
@@ -162,6 +171,14 @@ export interface EvidenceEntry {
   logSha256: string;
   /** Repo-relative paths of attached artifacts (screenshots, recordings). */
   attachments: Array<{ path: string; sha256: string }>;
+  /**
+   * Repo-relative path of the verification script copied in via `--script`.
+   * Records *what* was executed for UI captures so the manifest is auditable
+   * beyond an opaque one-liner.
+   */
+  scriptPath?: string;
+  /** SHA-256 of the copied verification script. */
+  scriptSha256?: string;
   /**
    * ISO timestamp recorded by `harness evidence display` once the visual evidence
    * was rendered inline in the conversation for the human. Required for entries

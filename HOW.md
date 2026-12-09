@@ -71,7 +71,7 @@ Assumes the harness is already installed. Before writing code, confirm the featu
 
 ### In-work
 
-A typical flow (applicable to features, bugs, and refactors alike):
+The in-work stage runs across three skills, each with one mechanical job: **`harness-work`** aligns, builds with TDD, and captures interim evidence as ACs land; **`harness-verify`** runs the evidence gate loop and deterministic checks — the only path to a completion claim; **`harness-close`** commits with approval, updates the Feature Map, captures final evidence at the final HEAD, and renders the recap from tool output. The flow below applies within that pipeline:
 
 1. Read the issue from the repo's configured issue tracker (Plane, Linear, Jira, GitHub Issues, etc.) using its configured interface (MCP, CLI, or HTTP/REST).
 2. Cross-reference the ticket against the feature map, using Graphify for code context when needed.
@@ -91,4 +91,4 @@ Once implementation is done, review which rules were broken during the session. 
 
 AI agents are non-deterministic: ask an agent to do the same task ten times and you will eventually get different results. The goal of this harness is to shrink that variance as much as possible.
 
-That is why the entire workflow should fit into **2 to 4 focused skills** that steer the agent down a predictable path. Keep the harness lean—the skills, `.harness/` (feature map and Graphify), and clear operating rules are what matter most.
+That is why the entire workflow should fit into **a small set of focused skills—one per lifecycle stage** that steer the agent down a predictable path. Keep the harness lean—the skills, `.harness/` (feature map and Graphify), and clear operating rules are what matter most.

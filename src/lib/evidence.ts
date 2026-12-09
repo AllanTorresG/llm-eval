@@ -2,6 +2,7 @@ import { copyFile, mkdir, readdir } from "node:fs/promises";
 import path from "node:path";
 import { getHeadCommit } from "./git.ts";
 import {
+  type AcEvidenceType,
   EVIDENCE_REL_DIR,
   type EvidenceEntry,
   type EvidenceManifest,
@@ -56,6 +57,42 @@ export function extractAcIds(content: string): string[] {
   return [...ids].sort((a, b) => Number(a.slice(3)) - Number(b.slice(3)));
 }
 
+/**
+ * An acceptance criterion as declared in the feature file: stable id plus its
+ * declared evidence type. `evidence` is `null` when the AC line carries no
+ * `[exec]`/`[ui]`/`[both]` marker — declaration debt surfaced by `harness doctor`.
+ */
+export interface AcDeclaration {
+  id: string;
+  evidence: AcEvidenceType | null;
+}
+
+/**
+ * Parses AC declarations from feature-file markdown. An optional type marker may
+ * follow the id (`AC-2 [ui]`, `AC-3 `[exec]``, `AC-4 [both]`, case-insensitive,
+ * backticks optional). Duplicate ids collapse to the first declaration that
+ * carries a type marker.
+ */
+export function extractAcDeclarations(content: string): AcDeclaration[] {
+  const byId = new Map<string, AcDeclaration>();
+  for (const match of content.matchAll(/\bAC-(\d+)\b(?:\s*`?\[(exec|ui|both)\]`?)?/gi)) {
+    const id = `AC-${match[1]}`;
+    const rawType = match[2]?.toLowerCase();
+    const evidence: AcEvidenceType | null =
+      rawType === "exec" || rawType === "ui" || rawType === "both" ? rawType : null;
+    const existing = byId.get(id);
+    if (!existing || (existing.evidence === null && evidence !== null)) {
+      byId.set(id, { id, evidence });
+    }
+  }
+  return [...byId.values()].sort((a, b) => Number(a.id.slice(3)) - Number(b.id.slice(3)));
+}
+
+/** True when the declared evidence type requires a visual (image/video) artifact. */
+export function requiresVisualEvidence(declared: AcEvidenceType | null): boolean {
+  return declared === "ui" || declared === "both";
+}
+
 export interface EvidenceLinkScan {
   /** Repo-relative evidence paths referenced by feature files. */
   referenced: Array<{ fromFile: string; ref: string }>;
@@ -63,6 +100,8 @@ export interface EvidenceLinkScan {
   missing: Array<{ fromFile: string; ref: string }>;
   /** Acceptance-criterion ids declared per feature file. */
   featureAcIds: Array<{ file: string; slug: string; acIds: string[] }>;
+  /** AC declarations (id + declared evidence type) per feature file. */
+  featureAcs: Array<{ file: string; slug: string; acs: AcDeclaration[] }>;
   /** Every feature file scanned (including ones that declare no AC ids). */
   featureFiles: Array<{ file: string; slug: string }>;
 }
@@ -78,6 +117,7 @@ export async function scanEvidenceLinks(
 ): Promise<EvidenceLinkScan> {
   const referenced: EvidenceLinkScan["referenced"] = [];
   const featureAcIds: EvidenceLinkScan["featureAcIds"] = [];
+  const featureAcs: EvidenceLinkScan["featureAcs"] = [];
   const featureFiles: EvidenceLinkScan["featureFiles"] = [];
   const files = await readdir(featureDirAbs, { withFileTypes: true }).catch(() => []);
   for (const file of files) {
@@ -95,6 +135,11 @@ export async function scanEvidenceLinks(
         file: `.harness/features/${file.name}`,
         slug,
         acIds,
+      });
+      featureAcs.push({
+        file: `.harness/features/${file.name}`,
+        slug,
+        acs: extractAcDeclarations(content),
       });
     }
   }
@@ -119,7 +164,7 @@ export async function scanEvidenceLinks(
     if (!exists) missing.push(item);
   }
 
-  return { referenced, missing, featureAcIds, featureFiles };
+  return { referenced, missing, featureAcIds, featureAcs, featureFiles };
 }
 
 export async function readEvidenceManifest(
@@ -163,6 +208,8 @@ export interface EvidenceCaptureOptions {
   command: string;
   /** Existing files (absolute or repo-relative) to copy into the evidence folder. */
   attachments?: string[];
+  /** Verification script copied into the evidence folder so the manifest records what ran. */
+  script?: string;
 }
 
 export interface EvidenceCaptureResult {
@@ -188,6 +235,30 @@ export async function captureEvidence(
     throw new Error(
       `Missing .harness/features/${slug}.md — evidence must be coupled to a Feature Map entry.`,
     );
+  }
+
+  // Evidence-type coupling: an AC declared [ui] or [both] cannot be proved by an
+  // executable-only capture. The declaration lives in the feature file; the capture
+  // tool enforces it mechanically instead of trusting the agent's narration.
+  const featureContent = await Bun.file(featureAbs).text();
+  const declaration = extractAcDeclarations(featureContent).find((d) => d.id === acId);
+  const requiresVisual = requiresVisualEvidence(declaration?.evidence ?? null);
+  const visualAttachments = (options.attachments ?? []).filter((a) => isVisualEvidencePath(a));
+  if (requiresVisual && visualAttachments.length === 0) {
+    throw new Error(
+      `${acId} of '${slug}' is declared [${declaration?.evidence}] in the feature file: visual evidence is required. Attach the screenshot/recording the verification produced with --attach <file> (repeatable). Executable-only captures are not proof for UI criteria.`,
+    );
+  }
+
+  // Fail fast on a missing verification script *before* executing the command, so a
+  // doomed capture never writes a log or mutates the manifest.
+  if (options.script) {
+    const scriptAbs = path.isAbsolute(options.script)
+      ? options.script
+      : path.join(repoRoot, options.script);
+    if (!(await Bun.file(scriptAbs).exists())) {
+      throw new Error(`Verification script not found: ${options.script}`);
+    }
   }
 
   // Windows has no POSIX shell; cmd.exe with /d /s /c is the equivalent
@@ -242,6 +313,25 @@ export async function captureEvidence(
     attachments.push({ path: destRel, sha256: await sha256OfFile(destAbs) });
   }
 
+  // Optional verification script: copied into the evidence folder and checksummed so
+  // the manifest records *what* exercised the flow, not just an opaque one-liner.
+  let scriptPath: string | undefined;
+  let scriptSha256: string | undefined;
+  if (options.script) {
+    const srcAbs = path.isAbsolute(options.script)
+      ? options.script
+      : path.join(repoRoot, options.script);
+    if (!(await Bun.file(srcAbs).exists())) {
+      throw new Error(`Verification script not found: ${options.script}`);
+    }
+    const destRel = `${evidenceDirRel}/${acId}.script${path.extname(options.script)}`;
+    const destAbs = path.join(repoRoot, destRel);
+    await mkdir(path.dirname(destAbs), { recursive: true });
+    await copyFile(srcAbs, destAbs);
+    scriptPath = destRel;
+    scriptSha256 = await sha256OfFile(destAbs);
+  }
+
   const entry: EvidenceEntry = {
     acId,
     command,
@@ -251,6 +341,8 @@ export async function captureEvidence(
     logPath: logRel,
     logSha256,
     attachments,
+    scriptPath,
+    scriptSha256,
   };
 
   const manifest = (await readEvidenceManifest(repoRoot, slug)) ?? {

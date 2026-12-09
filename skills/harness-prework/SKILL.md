@@ -26,11 +26,11 @@ Run this stage **before** modifying any production or test code. Assumes the har
    - If the task introduces a **new feature** or changes business rules:
      - Ask the human to explain the business logic, user entry points, invariants, edge cases, and what visual or executable proof demonstrates completion.
      - Draft or update `.harness/features/<slug>.md` and `.harness/features/INDEX.md` using `.harness/docs/feature-map-spec.md`.
-     - Give each acceptance criterion a **stable id** (`AC-1`, `AC-2`, …): its future test and its future evidence capture both reference that id, which is how `harness doctor` later verifies the coupling.
+     - Give each acceptance criterion a **stable id** (`AC-1`, `AC-2`, …) and a **declared evidence type** (`[exec]`, `[ui]`, or `[both]`) written right next to the id in the feature file: its future test and its future evidence capture both reference that id and type, which is how `harness evidence capture`, `harness evidence gate`, and `harness doctor` later verify the coupling mechanically.
      - Confirm the updated feature entry with the human before starting implementation.
 
 4. **Gate check before moving to `harness-work`**
    - Graphify graph is present and current.
    - Feature Map entry exists and reflects agreed business behavior.
-   - Every acceptance criterion (`AC-<n>`) the task touches has its **evidence type decided** (executable proof vs. visual proof) and its capture path known (how to reach the screen, which command exercises it) — recorded in the feature file. The evidence plan is agreed with the human **before** writing code, not discovered at the end.
+   - Every acceptance criterion (`AC-<n>`) the task touches has its **evidence type declared** in the feature file (`AC-<n> [exec]` / `[ui]` / `[both]`) and its capture path known (how to reach the screen, which command exercises it) — the capture tool and gate enforce the declared type mechanically, so an undeclared or wrong type surfaces as failure, not as a silent downgrade. The evidence plan is agreed with the human **before** writing code, not discovered at the end.
    - No harness files appear in `git status`.

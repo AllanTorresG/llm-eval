@@ -1,6 +1,11 @@
 import { readdir } from "node:fs/promises";
 import path from "node:path";
-import { hasVisualAttachments, readEvidenceManifest, scanEvidenceLinks } from "../lib/evidence.ts";
+import {
+  hasVisualAttachments,
+  readEvidenceManifest,
+  requiresVisualEvidence,
+  scanEvidenceLinks,
+} from "../lib/evidence.ts";
 import { getHeadCommit, resolveGitRoot } from "../lib/git.ts";
 import { readGraphifyMeta } from "../lib/graphify.ts";
 import { readManifest } from "../lib/manifest.ts";
@@ -258,37 +263,82 @@ export async function runDoctor(
   });
 
   if (linkScan.featureAcIds.length === 0) {
+    const noAcsDetail = "No AC-<n> acceptance criteria declared in feature files yet.";
     checks.push({
       id: "evidence.coupling",
       label: "Evidence / acceptance-criteria coupling",
       status: "ok",
-      detail: "No AC-<n> acceptance criteria declared in feature files yet.",
+      detail: noAcsDetail,
+    });
+    checks.push({
+      id: "evidence.type_coupling",
+      label: "Evidence type coupling",
+      status: "ok",
+      detail: noAcsDetail,
+    });
+    checks.push({
+      id: "evidence.matrix",
+      label: "Evidence matrix",
+      status: "ok",
+      detail: noAcsDetail,
     });
   } else {
     const gaps: string[] = [];
     const stale: string[] = [];
     const blocked: string[] = [];
-    for (const feature of linkScan.featureAcIds) {
+    const typeMismatches: string[] = [];
+    const undeclaredTypes: string[] = [];
+    const matrixRows: string[] = [];
+    for (const feature of linkScan.featureAcs) {
       const manifest = await readEvidenceManifest(repoRoot, feature.slug);
       const entriesByAc = new Map(manifest?.entries.map((e) => [e.acId, e]) ?? []);
-      for (const acId of feature.acIds) {
+      for (const { id: acId, evidence } of feature.acs) {
+        const declared = evidence ?? "?";
         const entry = entriesByAc.get(acId);
         if (!entry) {
           gaps.push(`${feature.slug}: ${acId} has no captured evidence`);
+          matrixRows.push(`${feature.slug}/${acId} [${declared}] → missing`);
           continue;
         }
         if (entry.status === "blocked") {
           blocked.push(`${feature.slug}/${acId}: ${entry.blockReason ?? "(no reason recorded)"}`);
+          matrixRows.push(
+            `${feature.slug}/${acId} [${declared}] → blocked: ${entry.blockReason ?? "(no reason recorded)"}`,
+          );
           continue;
         }
+        const hasVisual = hasVisualAttachments(entry);
+        const kind = hasVisual ? "visual" : "executable";
+        const isStale = Boolean(headCommit && entry.headCommit && entry.headCommit !== headCommit);
         if (entry.exitCode !== 0) {
           gaps.push(`${feature.slug}: ${acId} evidence command exited ${entry.exitCode}`);
         }
-        if (headCommit && entry.headCommit && entry.headCommit !== headCommit) {
+        if (isStale) {
           stale.push(
             `${feature.slug}/${acId} captured at ${entry.headCommit} (HEAD ${headCommit})`,
           );
         }
+        // Type coupling: a [ui]/[both] criterion proved only by executable evidence
+        // is the exact gap that lets mocked logs stand in for a real UI flow.
+        if (requiresVisualEvidence(evidence) && !hasVisual) {
+          typeMismatches.push(
+            `${feature.slug}/${acId} declared [${evidence}] but evidence is executable-only`,
+          );
+        }
+        if (evidence === null) {
+          undeclaredTypes.push(`${feature.slug}/${acId}`);
+        }
+        const freshness = isStale
+          ? `stale (captured at ${entry.headCommit}, HEAD ${headCommit})`
+          : `fresh at HEAD (${entry.headCommit ?? "unknown"})`;
+        const displayNote = hasVisual
+          ? entry.displayedAt
+            ? ", displayed"
+            : ", NOT DISPLAYED"
+          : "";
+        matrixRows.push(
+          `${feature.slug}/${acId} [${declared}] → ${entry.exitCode === 0 ? "captured" : `failed (exit ${entry.exitCode})`} ${kind}${displayNote}, ${freshness}`,
+        );
       }
     }
     if (gaps.length > 0) {
@@ -319,6 +369,37 @@ export async function runDoctor(
         detail: `Every declared AC-<n> criterion has passing evidence captured at HEAD (${headCommit ?? "unknown"}).${blockedNote}`,
       });
     }
+
+    checks.push({
+      id: "evidence.type_coupling",
+      label: "Evidence type coupling",
+      status:
+        typeMismatches.length > 0
+          ? "fail"
+          : undeclaredTypes.length > 0
+            ? strict
+              ? "fail"
+              : "warn"
+            : "ok",
+      detail:
+        typeMismatches.length > 0
+          ? `Declared evidence type does not match captured evidence: ${typeMismatches.join("; ")}. Re-capture exercising the real flow with --attach <screenshot|recording>; executable-only logs never satisfy a [ui]/[both] criterion.`
+          : undeclaredTypes.length > 0
+            ? `ACs with no declared evidence type: ${undeclaredTypes.join(", ")}. Declare [exec], [ui], or [both] next to each AC id in the feature file — the gate only enforces types that are declared.${
+                strict ? " (strict mode: this is a failure)" : ""
+              }`
+            : "Every AC's captured evidence matches its declared [exec]/[ui]/[both] type.",
+    });
+
+    checks.push({
+      id: "evidence.matrix",
+      label: "Evidence matrix",
+      status: "ok",
+      detail: [
+        `One row per AC: declared type, evidence state, display receipt, freshness (HEAD ${headCommit ?? "unknown"}). Verdicts live in the coupling/type/display checks; this table is the human-auditable recap source.`,
+        ...matrixRows,
+      ].join("\n"),
+    });
   }
 
   // 9. Evidence display: visual evidence (screenshots/recordings) must be rendered

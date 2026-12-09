@@ -33,6 +33,7 @@ interface ParsedArgs {
   strict: boolean;
   reason: string;
   attach: string[];
+  script?: string;
 }
 
 function parseArgs(argv: string[]): ParsedArgs {
@@ -94,6 +95,15 @@ function parseArgs(argv: string[]): ParsedArgs {
         i++;
         break;
       }
+      case "--script": {
+        const next = argv[i + 1];
+        if (!next) {
+          throw new Error("--script requires a file path argument");
+        }
+        parsed.script = next;
+        i++;
+        break;
+      }
       case "--config": {
         const next = argv[i + 1];
         if (!next) {
@@ -143,8 +153,11 @@ Commands:
   install [dir]     Install harness invisibly into a Git repository
   refresh [dir]     Re-render managed artifacts from .harness/config.json (resets drift)
   verify [dir]      Verify Git invisibility, symlinks, and MANIFEST.json checksums
-  doctor [dir]      Audit repository readiness against INVENTORY.md and Inverted Pyramid
-                   (--strict: evidence gaps and undeclared ACs become failures; use in CI)
+  doctor [dir]      Audit repository readiness against INVENTORY.md and Inverted Pyramid.
+                   Renders the full evidence matrix (AC, declared type, evidence state,
+                   freshness) so gaps are auditable without reading prose.
+                   (--strict: evidence gaps, undeclared ACs, and undeclared AC types
+                   become failures; use in CI)
   uninstall [dir]   Remove managed harness artifacts and Git exclude block
   evidence gate <slug> [dir]
                    Mechanical gate that must pass BEFORE claiming completion in the
@@ -155,7 +168,11 @@ Commands:
   evidence capture <slug> <AC-n> [dir] -- <command>
                    Run <command> and record the outcome as evidence for the
                    feature's acceptance criterion. Use --attach <file> (repeatable)
-                   to register screenshots/recordings produced by external tools.
+                   to register screenshots/recordings produced by external tools,
+                   and --script <file> to copy the verification script into the
+                   evidence folder so the manifest records what actually ran.
+                   ACs declared [ui]/[both] in the feature file REQUIRE a visual
+                   --attach: executable-only captures are rejected at capture time.
   evidence block <slug> <AC-n> [dir] --reason "..."
                    Record that the evidence for an AC cannot be captured (unreachable
                    environment, missing credentials, ...). The only legitimate way to
@@ -174,6 +191,7 @@ Options:
   --graphify            Also re-run Graphify extraction during refresh
   --purge               With uninstall: also delete project-owned .harness/ files
   --attach <file>       With evidence capture: copy an existing artifact (e.g. screenshot)
+  --script <file>       With evidence capture: copy the verification script into the evidence folder
   --reason <text>       With evidence block: why the evidence cannot be captured (required)
   --strict              With doctor: treat evidence warnings as failures (CI gate)
   --json                Emit machine-readable JSON output
@@ -323,9 +341,11 @@ async function main(): Promise<void> {
           failed: "[FAIL]",
           stale: "[FAIL]",
           undisplayed: "[FAIL]",
+          "wrong-type": "[FAIL]",
         };
         for (const row of gate.rows) {
-          console.log(`${icons[row.state]} ${row.acId}: ${row.detail}`);
+          const typeTag = row.declaredType ? `[${row.declaredType}]` : "[?]";
+          console.log(`${icons[row.state]} ${row.acId} ${typeTag}: ${row.detail}`);
         }
         if (gate.ok) {
           const blockedCount = gate.rows.filter((r) => r.state === "blocked").length;
@@ -414,6 +434,7 @@ async function main(): Promise<void> {
         acId,
         command,
         attachments: args.attach,
+        script: args.script,
       });
       if (args.json) {
         console.log(JSON.stringify(result, null, 2));
