@@ -41,7 +41,7 @@ This file routes coding agents (`Claude Code`, `pi`, `opencode`) to the local ha
 {{EXISTING_INSTRUCTIONS_SECTION}}
 ## Workflow Skills (`.harness/skills/`)
 
-Follow the stage-appropriate skill instead of improvising:
+Lifecycle: `harness-onboard` (once per repo) → `harness-prework` (before code) → `harness-work` (build + interim evidence) → `harness-prove` (evidence gate + checks — the only path to a completion claim) → `harness-close` (commit + Feature Map update + final evidence + doctor-rendered recap) → optionally `harness-audit`. Follow the stage-appropriate skill instead of improvising:
 
 {{SKILLS_SECTION}}
 

@@ -10,10 +10,17 @@ import {
 import type { ProjectConfig } from "../../src/lib/types.ts";
 
 describe("generic docs, skills, and AGENTS.md renderer", () => {
-  test("loads all 4 expected workflow skills with valid frontmatter", async () => {
+  test("loads all 6 expected workflow skills with valid frontmatter", async () => {
     const skills = await loadGenericSkills();
     const names = skills.map((s) => s.name).sort();
-    expect(names).toEqual(["harness-audit", "harness-onboard", "harness-prework", "harness-work"]);
+    expect(names).toEqual([
+      "harness-audit",
+      "harness-close",
+      "harness-onboard",
+      "harness-prework",
+      "harness-prove",
+      "harness-work",
+    ]);
     for (const skill of skills) {
       expect(skill.description.length).toBeGreaterThan(20);
       expect(skill.content.startsWith("---\n")).toBe(true);
