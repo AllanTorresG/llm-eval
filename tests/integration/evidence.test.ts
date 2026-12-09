@@ -7,6 +7,7 @@ import { runInstall } from "../../src/commands/install.ts";
 import {
   blockEvidence,
   captureEvidence,
+  extractAcDeclarations,
   extractAcIds,
   hasVisualAttachments,
   isVisualEvidencePath,
@@ -426,6 +427,171 @@ describe("evidence capture and coupling", () => {
       const scan = await scanEvidenceLinks(repo, featureDir);
       expect(scan.referenced).toHaveLength(2);
       expect(scan.missing.map((m) => m.ref)).toEqual([".harness/evidence/time-off/gone.png"]);
+    } finally {
+      await rm(repo, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("evidence type coupling ([exec]/[ui]/[both])", () => {
+  test("extractAcDeclarations parses ids with optional type markers", () => {
+    const decls = extractAcDeclarations(
+      [
+        "- [ ] AC-1 `[exec]`: approve works",
+        "- [ ] AC-2 [ui]: screenshot proof",
+        "- [ ] AC-3 [BOTH]: both proofs",
+        "- [ ] AC-4: undeclared",
+        "see AC-1 again without marker",
+      ].join("\n"),
+    );
+    expect(decls).toEqual([
+      { id: "AC-1", evidence: "exec" },
+      { id: "AC-2", evidence: "ui" },
+      { id: "AC-3", evidence: "both" },
+      { id: "AC-4", evidence: null },
+    ]);
+    expect(extractAcDeclarations("no criteria here")).toEqual([]);
+  });
+
+  test("capture rejects executable-only evidence for [ui] ACs and records --script", async () => {
+    const repo = await createTempGitRepo("harness-type-coupling-");
+    try {
+      await runInstall({ targetDir: repo, nonInteractive: true, skipGraphify: true });
+      await writeFeatureFile(
+        repo,
+        "billing",
+        "# Billing\n\n- [ ] AC-1 [exec]: invoice total\n- [ ] AC-2 [ui]: checkout screen shows totals\n",
+      );
+      const repoRoot = await resolveGitRoot(repo);
+
+      // The v0.2.0 incident: mocked/executable-only capture for a UI AC is rejected.
+      await expect(
+        captureEvidence({ repoRoot, slug: "billing", acId: "AC-2", command: "echo mocked" }),
+      ).rejects.toThrow(/visual evidence is required/);
+
+      // Executable ACs still capture normally (backward compatible).
+      const exec = await captureEvidence({
+        repoRoot,
+        slug: "billing",
+        acId: "AC-1",
+        command: "echo ok",
+      });
+      expect(exec.ok).toBe(true);
+
+      // Visual capture with attachment + verification script works.
+      await Bun.write(path.join(repo, "shot.png"), "fake-png");
+      await Bun.write(path.join(repo, "verify.sh"), "#!/bin/sh\necho verify\n");
+      const visual = await captureEvidence({
+        repoRoot,
+        slug: "billing",
+        acId: "AC-2",
+        command: "sh verify.sh",
+        attachments: ["shot.png"],
+        script: "verify.sh",
+      });
+      expect(visual.ok).toBe(true);
+      expect(visual.entry.scriptPath).toContain(".harness/evidence/billing/AC-2.script.sh");
+      expect(visual.entry.scriptSha256).toMatch(/^[0-9a-f]{64}$/);
+      expect(await Bun.file(path.join(repo, visual.entry.scriptPath ?? "")).exists()).toBe(true);
+
+      // Missing script file is rejected.
+      await expect(
+        captureEvidence({
+          repoRoot,
+          slug: "billing",
+          acId: "AC-2",
+          command: "sh verify.sh",
+          attachments: ["shot.png"],
+          script: "ghost.sh",
+        }),
+      ).rejects.toThrow(/Verification script not found/);
+    } finally {
+      await rm(repo, { recursive: true, force: true });
+    }
+  });
+
+  test("gate fails wrong-type when a [ui] AC carries executable-only evidence", async () => {
+    const repo = await createTempGitRepo("harness-gate-type-");
+    try {
+      await runInstall({ targetDir: repo, nonInteractive: true, skipGraphify: true });
+      const repoRoot = await resolveGitRoot(repo);
+
+      // Capture while declared [exec], then tighten the declaration to [ui].
+      await writeFeatureFile(repo, "billing", "# Billing\n\n- [ ] AC-1 [exec]: totals\n");
+      await captureEvidence({ repoRoot, slug: "billing", acId: "AC-1", command: "echo ok" });
+      await writeFeatureFile(repo, "billing", "# Billing\n\n- [ ] AC-1 [ui]: totals\n");
+
+      const gate = await evaluateEvidenceGate(repoRoot, "billing");
+      expect(gate.rows[0]?.state).toBe("wrong-type");
+      expect(gate.rows[0]?.declaredType).toBe("ui");
+      expect(gate.ok).toBe(false);
+
+      // Fixing it: real visual capture + display receipt passes the gate.
+      await Bun.write(path.join(repo, "shot.png"), "fake-png");
+      await captureEvidence({
+        repoRoot,
+        slug: "billing",
+        acId: "AC-1",
+        command: "echo ok",
+        attachments: ["shot.png"],
+      });
+      const undisplayed = await evaluateEvidenceGate(repoRoot, "billing");
+      expect(undisplayed.rows[0]?.state).toBe("undisplayed");
+      await markEvidenceDisplayed({ repoRoot, slug: "billing", acId: "AC-1" });
+      const fixed = await evaluateEvidenceGate(repoRoot, "billing");
+      expect(fixed.ok).toBe(true);
+      expect(fixed.rows[0]?.state).toBe("captured");
+      expect(fixed.rows[0]?.detail).toContain("visual displayed");
+    } finally {
+      await rm(repo, { recursive: true, force: true });
+    }
+  });
+
+  test("doctor fails declared-type mismatches, warns on undeclared types, renders the matrix", async () => {
+    const repo = await createTempGitRepo("harness-doctor-type-");
+    try {
+      await runInstall({ targetDir: repo, nonInteractive: true, skipGraphify: true });
+      const repoRoot = await resolveGitRoot(repo);
+
+      // Create a mismatch: captured while [exec], declaration tightened to [ui].
+      await writeFeatureFile(repo, "billing", "# Billing\n\n- [ ] AC-1 [exec]: totals\n");
+      await captureEvidence({ repoRoot, slug: "billing", acId: "AC-1", command: "echo mocked" });
+      await writeFeatureFile(repo, "billing", "# Billing\n\n- [ ] AC-1 [ui]: totals\n");
+
+      const mismatch = await runDoctor(repo);
+      const typeCheck = mismatch.checks.find((c) => c.id === "evidence.type_coupling");
+      expect(typeCheck?.status).toBe("fail");
+      expect(typeCheck?.detail).toContain("billing/AC-1");
+      expect(mismatch.ok).toBe(false);
+
+      const matrix = mismatch.checks.find((c) => c.id === "evidence.matrix");
+      expect(matrix?.status).toBe("ok");
+      expect(matrix?.detail).toContain("billing/AC-1 [ui]");
+      expect(matrix?.detail).toContain("executable");
+
+      // Undeclared type = declaration debt: warn by default, fail under --strict.
+      await writeFeatureFile(repo, "billing", "# Billing\n\n- [ ] AC-1: totals\n");
+      const loose = await runDoctor(repo);
+      expect(loose.checks.find((c) => c.id === "evidence.type_coupling")?.status).toBe("warn");
+      const strict = await runDoctor(repo, { strict: true });
+      expect(strict.checks.find((c) => c.id === "evidence.type_coupling")?.status).toBe("fail");
+
+      // Declared [ui] + visual capture + receipt: everything ok.
+      await Bun.write(path.join(repo, "shot.png"), "fake-png");
+      await writeFeatureFile(repo, "billing", "# Billing\n\n- [ ] AC-1 [ui]: totals\n");
+      await captureEvidence({
+        repoRoot,
+        slug: "billing",
+        acId: "AC-1",
+        command: "echo ok",
+        attachments: ["shot.png"],
+      });
+      await markEvidenceDisplayed({ repoRoot, slug: "billing", acId: "AC-1" });
+      const clean = await runDoctor(repo);
+      expect(clean.checks.find((c) => c.id === "evidence.type_coupling")?.status).toBe("ok");
+      const cleanMatrix = clean.checks.find((c) => c.id === "evidence.matrix");
+      expect(cleanMatrix?.detail).toContain("billing/AC-1 [ui]");
+      expect(cleanMatrix?.detail).toContain("visual, displayed");
     } finally {
       await rm(repo, { recursive: true, force: true });
     }

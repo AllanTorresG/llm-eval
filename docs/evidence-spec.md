@@ -27,15 +27,46 @@ AC-2 "only pending transitions → 409"
   └── evidence: harness evidence capture <slug> AC-2 -- <command>
 ```
 
+## Evidence-Type Coupling
+
+Every AC also declares the **kind of proof** it requires, right next to its id in
+the feature file:
+
+| Marker | Proof required |
+| --- | --- |
+| `[exec]` | Executable proof: test/command output with a passing exit code. |
+| `[ui]` | Visual proof: a screenshot/recording attachment of the real flow, rendered inline and receipted (`harness evidence display`). |
+| `[both]` | Both: a passing command **and** a visual attachment. |
+
+The declaration is mechanical, enforced by the tools — not by the agent's memory:
+
+- `harness evidence capture` **refuses** an executable-only capture for an AC declared
+  `[ui]`/`[both]`: the capture fails at capture time with instructions to attach the
+  screenshot/recording the verification produced. Mocked unit tests and logs can never
+  stand in for a UI criterion.
+- `harness evidence gate` reports a `wrong-type` row (a hard failure) when captured
+  evidence does not match the declared type.
+- `harness doctor` fails on type mismatches (`evidence.type_coupling`) and surfaces ACs
+  with **no declared type** as declaration debt (warning; failure under `--strict`).
+
+Declare the type when the AC is written (pre-work), agree it with the human, and never
+weaken it afterwards to make a capture pass — weakening a declaration to dodge a failing
+check is a rule violation: surface it to the human.
+
 Capture with the CLI so the manifest is written by the tool, never narrated by the agent:
 
 ```bash
 # Executable proof (API, CLI, library): runs the command and records output + exit code
 harness evidence capture time-off AC-2 -- curl -s -w '\nHTTP %{http_code}' -X POST localhost:4311/api/time-off/2/reject
 
-# UI proof: attach a screenshot/record produced by a browser tool
-harness evidence capture time-off AC-4 --attach shot.png -- echo "visual check pending-buttons"
+# UI proof: attach a screenshot/record produced by a browser tool.
+# --script (optional but preferred for [ui]/[both]) copies the verification script
+# into the evidence folder and checksums it, so the manifest records *what* ran.
+harness evidence capture time-off AC-4 --script verify-pending-buttons.sh --attach shot.png -- ./verify-pending-buttons.sh
 ```
+
+For ACs declared `[ui]`/`[both]`, `--attach <visual file>` is **mandatory**: a capture
+without an image/video attachment is rejected before the command even runs.
 
 Each capture writes `.harness/evidence/<slug>/<AC-n>.log` (command, exit code, timestamp,
 `headCommit`, SHA-256) and updates `manifest.json`. `harness doctor` then verifies, without
@@ -90,7 +121,8 @@ harness evidence gate <slug>
 ```
 
 It fails mechanically when any declared `AC-<n>` lacks passing evidence at HEAD or an
-explicit block, or when visual evidence was never displayed in the session. Evidence is
+explicit block, when the captured evidence does not match the AC's declared `[exec]`/`[ui]`/`[both]`
+type (`wrong-type`), or when visual evidence was never displayed in the session. Evidence is
 **provided by the agent in the session** (captured, rendered inline, recap rendered from
 the manifest) — that is the proof, and the gate is its checklist. The issue tracker is out
 of scope: commenting there or moving ticket states is **optional** and human-decided; never
@@ -99,7 +131,7 @@ post a completion/closing comment without human approval.
 ## Evidence Rules
 
 1. **Evidence delivered in the session, before completion claims:** Deliver proof in the conversation — captured, rendered, recapped — before claiming completion. `harness evidence gate <slug>` enforces this mechanically. Tracker state moves are downstream and human-decided.
-2. **UI changes require visual proof:** Use the runtime verification commands or tools configured in `.harness/config.json` to exercise the real flow and save screenshots/videos.
+2. **UI changes require visual proof:** Use the runtime verification commands or tools configured in `.harness/config.json` to exercise the real flow and save screenshots/videos. ACs covering user-facing behavior must be declared `[ui]` or `[both]`; the capture tool rejects executable-only proof for them.
 3. **API / CLI / library changes require executable proof:** Record passing test runs and representative command/response outputs.
 4. **Link, never bloat:** Reference exact evidence file paths (only paths the capture tool wrote or `--attach` registered) in the corresponding `.harness/features/<slug>.md` entry. Never reference an artifact you have not verified exists. Referencing them in a tracker comment is optional and human-decided.
 5. **Show, don't file:** Visual evidence must be rendered inline in the conversation for the human **before** claiming completion, and acknowledged with `harness evidence display <slug> <AC-n>`. `harness doctor` fails on visual evidence without a receipt.

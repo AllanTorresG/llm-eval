@@ -23,7 +23,12 @@ describe("generic docs, skills, and AGENTS.md renderer", () => {
   test("loads generic operating docs", async () => {
     const docs = await loadGenericDocs();
     const names = docs.map((d) => d.name).sort();
-    expect(names).toEqual(["evidence-spec.md", "feature-map-spec.md", "operating-model.md"]);
+    expect(names).toEqual([
+      "evidence-spec.md",
+      "feature-map-spec.md",
+      "harness-evidence-gaps.md",
+      "operating-model.md",
+    ]);
     // Tool content must be LF-normalized regardless of the platform's git checkout settings,
     // so files written to target repos (and their manifest hashes) stay platform-independent.
     expect(docs.every((d) => !d.content.includes("\r"))).toBe(true);

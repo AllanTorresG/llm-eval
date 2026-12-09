@@ -13,7 +13,7 @@ This harness treats the human and the AI agent as **a single pair programming pa
 - **Driver / navigator roles:** One side drives (writes code), the other navigates (reviews, asks questions, thinks strategy). The default is agent-drives, but the human can take the wheel at any point—"I write, you review"—and the agent switches to reviewer-only mode.
 - **Plan before code:** After aligning on *what* and *how*, the agent shares a brief change plan (files, order, approach) and gets a quick human ok before writing any code.
 - **Intermediate checkpoints:** Work is never a black box between alignment and commit. The agent surfaces failing tests for review before implementing, keeping the human in the loop at the cheapest point to change direction.
-- **Evidence coupling (TDD for evidence):** Just as TDD couples design decisions to tests, every acceptance criterion gets a stable id (`AC-<n>`) that both its test and its captured evidence reference. Evidence is recorded by the tool (`harness evidence capture`), never narrated by the agent, and the closing recap is rendered from the evidence manifest and `harness doctor`—so every ✔ traces to a mechanical check, and phantom evidence fails the audit.
+- **Evidence coupling (TDD for evidence):** Just as TDD couples design decisions to tests, every acceptance criterion gets a stable id (`AC-<n>`) and a declared evidence type (`[exec]`/`[ui]`/`[both]`) that both its test and its captured evidence reference. Evidence is recorded by the tool (`harness evidence capture`), never narrated by the agent, and the closing recap is rendered from the evidence manifest and `harness doctor`—so every ✔ traces to a mechanical check, phantom evidence fails the audit, and executable-only logs can never stand in for a declared `[ui]` criterion.
 
 ## Core Principles
 
@@ -47,7 +47,9 @@ bun run src/cli.ts doctor /path/to/target-repo
 
 # Capture acceptance-criterion evidence (tool-written manifest; doctor verifies coupling)
 bun run src/cli.ts evidence capture <feature-slug> AC-2 /path/to/target-repo -- curl -s localhost:4311/api/x
-bun run src/cli.ts evidence capture <feature-slug> AC-4 /path/to/target-repo --attach shot.png -- echo visual-check
+bun run src/cli.ts evidence capture <feature-slug> AC-4 /path/to/target-repo --script verify-flow.sh --attach shot.png -- ./verify-flow.sh
+# ACs declared [ui]/[both] in the feature file REQUIRE a visual --attach;
+bun run src/cli.ts doctor /path/to/target-repo  # full evidence matrix: AC, declared type, state, freshness
 
 # Remove managed files (add --purge to also remove .harness/ owned files)
 bun run src/cli.ts uninstall /path/to/target-repo [--purge]

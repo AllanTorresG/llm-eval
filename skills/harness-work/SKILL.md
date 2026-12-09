@@ -35,12 +35,13 @@ Follow this exact sequence for features, bug fixes, and refactors to minimize va
    - Follow the same process every time. If a convention or rule gets broken (by existing code or during the session), inform the human explicitly so they can decide whether to convert it into a deterministic check during `harness-audit`.
 
 6. **Capture verification evidence via the CLI (TDD for evidence)**
-   - Follow `.harness/docs/evidence-spec.md`: every acceptance criterion (`AC-<n>` in the feature file) gets a test **and** a captured artifact, coupled by the AC id.
+   - Follow `.harness/docs/evidence-spec.md`: every acceptance criterion (`AC-<n>` in the feature file) gets a test **and** a captured artifact, coupled by the AC id. Each AC declares its evidence type (`[exec]`/`[ui]`/`[both]`) in the feature file; the tools enforce the match — the gate fails mismatches, and capture refuses executable-only proof for `[ui]`/`[both]` ACs.
    - Capture with the harness CLI so the manifest is written by the tool, never narrated by you:
      ```bash
      harness evidence capture <slug> AC-<n> -- <command>            # executable proof (API/CLI/test)
-     harness evidence capture <slug> AC-<n> --attach shot.png -- <command>  # UI proof with screenshot
+     harness evidence capture <slug> AC-<n> --script verify.sh --attach shot.png -- ./verify.sh  # UI proof: script + screenshot
      ```
+   - For `[ui]`/`[both]` ACs the `--attach` of the screenshot/recording is mandatory — `--script` records what ran; prefer it over opaque one-liners.
    - Use the runtime verification commands/tools configured under `verification` in `.harness/config.json` to exercise the real flow. A capture whose command exits non-zero is recorded as failed evidence, not as proof.
    - **Show, don't file:** after capturing visual evidence (screenshots/recordings), render each attachment **inline in the conversation** with your native image-reading tool (e.g. `read` on the evidence path — works in Claude Code, pi, and opencode alike), then record the receipt: `harness evidence display <slug> AC-<n>`. `harness doctor` fails on visual evidence without a receipt.
    - **Blocked is a state, not an excuse:** if proof genuinely cannot be captured (environment unreachable, credentials missing), record `harness evidence block <slug> AC-<n> --reason "..."` and state the block explicitly in the recap. Never downgrade the bar (e.g. a weaker log presented as proof).
