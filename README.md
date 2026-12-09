@@ -118,14 +118,14 @@ The harness does not tie you to a single issue tracker or require an MCP server.
 The lifecycle follows a fixed flow: install once, onboard once, and gate every work session.
 
 ```text
-install  →  harness-onboard  →  harness-prework  →  harness-work  →  harness-prove  →  harness-close  →  (optional) harness-audit
+install  →  harness-onboard  →  harness-prework  →  harness-work  →  harness-verify  →  harness-close  →  (optional) harness-audit
 ```
 
 1. **Install** (human, once per repo) — Install the harness invisibly into the target repository with `bun run src/cli.ts install /path/to/target-repo`. This creates `.harness/`, the skill symlinks, and the Git exclusions.
 2. **`harness-onboard`** (agent, once) — Initial onboarding: build the glossary, configure the repo's issue tracker (Plane, Linear, Jira, GitHub Issues, etc., via MCP, CLI, or HTTP/REST), create the initial Feature Map, and verify Graphify and deterministic checks. Can be re-run if onboarding context is incomplete.
 3. **`harness-prework`** (agent, before any code changes) — Pre-work gate: verify the Feature Map and Graphify are fresh, and capture business rules for new features before implementation starts.
-4. **`harness-work`** (agent, per task) — In-work build loop for features, bugs, and refactors: read the issue from the configured tracker, cross-reference the Feature Map and Graphify, align on what and how, develop with TDD, and capture interim evidence per AC as it lands. Hands off to `harness-prove`; never claims completion.
-5. **`harness-prove`** (agent, per task) — Mechanical proof loop: run the evidence gate **first**, close every failing row (capture, display, or explicit block), run the deterministic checks, and surface the rendered matrix to the human. The only path to a completion claim.
+4. **`harness-work`** (agent, per task) — In-work build loop for features, bugs, and refactors: read the issue from the configured tracker, cross-reference the Feature Map and Graphify, align on what and how, develop with TDD, and capture interim evidence per AC as it lands. Hands off to `harness-verify`; never claims completion.
+5. **`harness-verify`** (agent, per task) — Mechanical proof loop: run the evidence gate **first**, close every failing row (capture, display, or explicit block), run the deterministic checks, and surface the rendered matrix to the human. The only path to a completion claim.
 6. **`harness-close`** (agent, per task) — Session close: commit code with human approval, update the Feature Map, capture final evidence at the final HEAD, and render the delivery recap from `harness doctor` and the evidence manifest.
 7. **`harness-audit`** (agent, optional) — Post-work session audit. Not part of the normal flow: run **only** when the session surfaced broken rules, hacks, or recurring mistakes, and **only with explicit human approval**. Encode those failures into deterministic lint/type/test checks and remove bad copies from the codebase.
 
@@ -137,8 +137,8 @@ The harness ships six skills covering the full session lifecycle: one-time onboa
 | --- | --- |
 | `harness-onboard` | Complete initial project onboarding after installing the harness—populate glossary, issue tracker config (MCP, CLI, or HTTP/REST), initial Feature Map, and verify Graphify and deterministic checks. |
 | `harness-prework` | Pre-work gate before writing code—verify Feature Map and Graphify freshness, and capture business rules (including each AC's declared evidence type) for new features before implementation starts. |
-| `harness-work` | In-work build loop—read the issue from the configured tracker, cross-reference Feature Map and Graphify, align on what and how, develop with TDD, and capture interim `AC-<n>`-coupled evidence via the CLI as it lands. Hands off to `harness-prove`; never claims completion. |
-| `harness-prove` | Mechanical proof loop—run the evidence gate first, close every failing row (capture, display, or explicit block), run the deterministic checks, and surface the rendered matrix. The only path to a completion claim. |
+| `harness-work` | In-work build loop—read the issue from the configured tracker, cross-reference Feature Map and Graphify, align on what and how, develop with TDD, and capture interim `AC-<n>`-coupled evidence via the CLI as it lands. Hands off to `harness-verify`; never claims completion. |
+| `harness-verify` | Mechanical proof loop—run the evidence gate first, close every failing row (capture, display, or explicit block), run the deterministic checks, and surface the rendered matrix. The only path to a completion claim. |
 | `harness-close` | Session close—commit code with human approval, update the Feature Map, capture final evidence at the final HEAD, and render the delivery recap from `harness doctor` and the evidence manifest. |
 | `harness-audit` | Optional Post-work session audit—review broken rules or recurring agent mistakes and encode them into deterministic lint/type/test checks while removing bad codebase copies. |
 

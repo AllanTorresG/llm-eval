@@ -71,7 +71,7 @@ Assumes the harness is already installed. Before writing code, confirm the featu
 
 ### In-work
 
-The in-work stage runs across three skills, each with one mechanical job: **`harness-work`** aligns, builds with TDD, and captures interim evidence as ACs land; **`harness-prove`** runs the evidence gate loop and deterministic checks — the only path to a completion claim; **`harness-close`** commits with approval, updates the Feature Map, captures final evidence at the final HEAD, and renders the recap from tool output. The flow below applies within that pipeline:
+The in-work stage runs across three skills, each with one mechanical job: **`harness-work`** aligns, builds with TDD, and captures interim evidence as ACs land; **`harness-verify`** runs the evidence gate loop and deterministic checks — the only path to a completion claim; **`harness-close`** commits with approval, updates the Feature Map, captures final evidence at the final HEAD, and renders the recap from tool output. The flow below applies within that pipeline:
 
 1. Read the issue from the repo's configured issue tracker (Plane, Linear, Jira, GitHub Issues, etc.) using its configured interface (MCP, CLI, or HTTP/REST).
 2. Cross-reference the ticket against the feature map, using Graphify for code context when needed.

@@ -1,11 +1,11 @@
 ---
 name: harness-work
-description: In-work execution loop—read the issue from the configured tracker, cross-reference Feature Map and Graphify, align on what and how, develop with TDD, and capture interim evidence per AC as it lands. Hands off to harness-prove; never claims completion.
+description: In-work execution loop—read the issue from the configured tracker, cross-reference Feature Map and Graphify, align on what and how, develop with TDD, and capture interim evidence per AC as it lands. Hands off to harness-verify; never claims completion.
 ---
 
 # Harness Work (In-work Execution)
 
-Build the change. This skill ends when the implementation is done and interim evidence is captured — it **never claims completion**; that belongs to `harness-prove`. Evidence rules live in `.harness/docs/evidence-spec.md` and are enforced by the CLI, so this skill only says *when* to act, not *what* the rules are.
+Build the change. This skill ends when the implementation is done and interim evidence is captured — it **never claims completion**; that belongs to `harness-verify`. Evidence rules live in `.harness/docs/evidence-spec.md` and are enforced by the CLI, so this skill only says *when* to act, not *what* the rules are.
 
 ## Steps
 
@@ -39,4 +39,4 @@ Build the change. This skill ends when the implementation is done and interim ev
    - Interim captures made before a later commit may go stale by design — `harness-close` re-captures at the final HEAD. Stale ≠ wrong; it means "prove it again at the end".
 
 6. **Hand off**
-   - Implementation done + interim evidence captured → move to `harness-prove`. Do not present a completion claim, a delivery recap, or "done" from this skill.
+   - Implementation done + interim evidence captured → move to `harness-verify`. Do not present a completion claim, a delivery recap, or "done" from this skill.

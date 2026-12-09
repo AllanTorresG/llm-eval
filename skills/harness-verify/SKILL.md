@@ -1,9 +1,9 @@
 ---
-name: harness-prove
+name: harness-verify
 description: Mechanical proof loop—run the evidence gate first, close every failing row (capture, display, or explicit block), run the deterministic checks, and surface the rendered matrix to the human. The only path to a completion claim.
 ---
 
-# Harness Prove (Mechanical Verification)
+# Harness Verify (Mechanical Verification)
 
 Prove the work mechanically. This skill is a loop against the CLI: the gate is the checklist, and a completion claim may only follow a **passing gate**. No prose substitutes for a passing row, and no row is satisfied by narrating it.
 

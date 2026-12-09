@@ -18,7 +18,7 @@ describe("generic docs, skills, and AGENTS.md renderer", () => {
       "harness-close",
       "harness-onboard",
       "harness-prework",
-      "harness-prove",
+      "harness-verify",
       "harness-work",
     ]);
     for (const skill of skills) {
