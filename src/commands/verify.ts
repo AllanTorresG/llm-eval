@@ -31,7 +31,11 @@ export async function runVerify(targetDir: string): Promise<VerifyResult> {
     id: "manifest.exists",
     label: "Harness manifest",
     status: "ok",
-    detail: `Found v${manifest.harnessVersion} (${manifest.entries.length} tracked entries).`,
+    detail: `Found ${
+      manifest.harnessVersion.startsWith("v")
+        ? manifest.harnessVersion
+        : `v${manifest.harnessVersion}`
+    } (${manifest.entries.length} tracked entries).`,
   });
 
   // 1. Check info/exclude managed block
