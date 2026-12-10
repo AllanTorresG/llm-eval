@@ -17,6 +17,18 @@ All notable changes to the harness tool. Versions are git-derived (`git describe
 - `harness doctor` fails (`evidence.location`) when feature/QA files reference screenshots from OS temp (`%TEMP%`, `/tmp`, …) instead of `.harness/evidence/`, so evidence cannot silently escape the harness; `scanEvidenceLinks` now also scans `.harness/qa/`
 - render evidence screenshots inline in Orca by emitting a `::orca-visual{file="..."}` page into `ORCA_CHAT_SCRATCH_DIR` instead of Markdown `file:///` images (which Orca does not render); Markdown remains the fallback for other clients
 
+## v0.5.0 — 2026-12-10
+
+### Features
+
+- require inline markdown embeds for visual evidence display
+
+### Other
+
+- Merge pull request #6 from deleonn/feat/inline-visual-display
+
+All notable changes to the harness tool. Versions are git-derived (`git describe`); see tags.
+
 ## v0.4.0 — 2026-12-09
 
 ### Features
