@@ -1,5 +1,6 @@
 import { copyFile, mkdir, readdir } from "node:fs/promises";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { getHeadCommit } from "./git.ts";
 import {
   type AcEvidenceType,
@@ -33,13 +34,44 @@ const EVIDENCE_REF_RE = new RegExp(
   "gi",
 );
 
+/** Extensions of image artifacts that render inline via Markdown `![alt](url)`. */
+const IMAGE_EVIDENCE_EXT_RE = String.raw`(?:png|jpe?g|webp|gif)`;
+const IMAGE_EVIDENCE_PATH_RE = new RegExp(`\\.${IMAGE_EVIDENCE_EXT_RE}$`, "i");
+
 /** Extensions of artifacts that must be rendered inline in the conversation (images/videos). */
 const VISUAL_EVIDENCE_EXT_RE = String.raw`(?:png|jpe?g|webp|gif|webm|mp4|mov)`;
 const VISUAL_EVIDENCE_PATH_RE = new RegExp(`${VISUAL_EVIDENCE_EXT_RE}$`, "i");
 
+/** True when an evidence artifact path is a raster image that renders via `![alt](url)`. */
+export function isImageEvidencePath(artifactPath: string): boolean {
+  return IMAGE_EVIDENCE_PATH_RE.test(artifactPath);
+}
+
 /** True when an evidence artifact path is an image or video that humans must see inline. */
 export function isVisualEvidencePath(artifactPath: string): boolean {
   return VISUAL_EVIDENCE_PATH_RE.test(artifactPath);
+}
+
+/**
+ * Formats a ready-to-paste Markdown embed for a visual evidence artifact so the
+ * human sees it inline in the assistant's reply (not hidden inside collapsed
+ * tool-call outputs). Uses `pathToFileURL` so spaces and Windows drive paths
+ * never break Markdown parsing. Images use `![alt](file://...)`; videos use a
+ * clickable `[alt](file://...)` link because Markdown image syntax does not
+ * render video containers.
+ */
+export function formatVisualEvidenceEmbed(
+  repoRoot: string,
+  acId: string,
+  artifactPath: string,
+): string {
+  const absPath = path.isAbsolute(artifactPath)
+    ? artifactPath
+    : path.resolve(repoRoot, artifactPath);
+  const fileUrl = pathToFileURL(absPath).href;
+  const safeName = path.basename(artifactPath).replace(/[[\]]/g, "");
+  const label = `${acId} — ${safeName}`;
+  return isImageEvidencePath(artifactPath) ? `![${label}](${fileUrl})` : `[${label}](${fileUrl})`;
 }
 
 /** True when an evidence entry carries at least one visual (image/video) attachment. */

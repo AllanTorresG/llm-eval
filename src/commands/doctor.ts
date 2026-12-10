@@ -432,7 +432,7 @@ export async function runDoctor(
         ? visualEntryCount > 0
           ? `All ${visualEntryCount} visual evidence entr(ies) were rendered inline and receipts recorded.`
           : "No visual evidence captured yet."
-        : `Captured but never shown to the human: ${undisplayed.join("; ")}. Read each attachment with your native image tool so it renders inline in the conversation, then run \`harness evidence display <slug> <AC-n>\`.`,
+        : `Captured but never shown to the human: ${undisplayed.join("; ")}. Inspect each attachment with your native image tool, embed it inline in your reply (![AC-n — file](file:///...)), then run \`harness evidence display <slug> <AC-n>\`.`,
   });
 
   const ok = checks.every((c) => c.status !== "fail");

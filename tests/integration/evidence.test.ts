@@ -9,13 +9,16 @@ import {
   captureEvidence,
   extractAcDeclarations,
   extractAcIds,
+  formatVisualEvidenceEmbed,
   hasVisualAttachments,
+  isImageEvidencePath,
   isVisualEvidencePath,
   markEvidenceDisplayed,
   scanEvidenceLinks,
 } from "../../src/lib/evidence.ts";
 import { evaluateEvidenceGate } from "../../src/lib/gate.ts";
 import { resolveGitRoot, runGit } from "../../src/lib/git.ts";
+import { getHarnessToolRoot } from "../../src/lib/paths.ts";
 
 async function createTempGitRepo(prefix: string): Promise<string> {
   const dir = await mkdtemp(path.join(os.tmpdir(), prefix));
@@ -592,6 +595,119 @@ describe("evidence type coupling ([exec]/[ui]/[both])", () => {
       const cleanMatrix = clean.checks.find((c) => c.id === "evidence.matrix");
       expect(cleanMatrix?.detail).toContain("billing/AC-1 [ui]");
       expect(cleanMatrix?.detail).toContain("visual, displayed");
+    } finally {
+      await rm(repo, { recursive: true, force: true });
+    }
+  });
+
+  test("formatVisualEvidenceEmbed formats images as ![...](file:///...) and videos as links, encoding spaces", () => {
+    expect(isImageEvidencePath(".harness/evidence/ui/shot.png")).toBe(true);
+    expect(isImageEvidencePath(".harness/evidence/ui/shot.JPEG")).toBe(true);
+    expect(isImageEvidencePath(".harness/evidence/ui/demo.webm")).toBe(false);
+    expect(isImageEvidencePath(".harness/evidence/ui/AC-1.log")).toBe(false);
+
+    const repoWithSpaces = path.join(os.tmpdir(), "Nutrix - Managment");
+    const imgEmbed = formatVisualEvidenceEmbed(
+      repoWithSpaces,
+      "AC-2",
+      ".harness/evidence/ui-brand/layout 3.png",
+    );
+    expect(imgEmbed).toMatch(
+      /^!\[AC-2 — layout 3\.png\]\(file:\/\/\/.+Nutrix%20-%20Managment\/\.harness\/evidence\/ui-brand\/layout%203\.png\)$/,
+    );
+
+    const videoEmbed = formatVisualEvidenceEmbed(
+      repoWithSpaces,
+      "AC-3",
+      ".harness/evidence/ui-brand/walkthrough.webm",
+    );
+    expect(videoEmbed).toMatch(
+      /^\[AC-3 — walkthrough\.webm\]\(file:\/\/\/.+Nutrix%20-%20Managment\/\.harness\/evidence\/ui-brand\/walkthrough\.webm\)$/,
+    );
+    expect(videoEmbed.startsWith("!")).toBe(false);
+
+    const bracketEmbed = formatVisualEvidenceEmbed(
+      repoWithSpaces,
+      "AC-4",
+      ".harness/evidence/ui-brand/shot[1].webp",
+    );
+    expect(bracketEmbed).toMatch(/^!\[AC-4 — shot1\.webp\]\(file:\/\/\//);
+  });
+
+  test("CLI capture, gate, and display emit ready-to-paste file:/// embeds even with spaces in repo path", async () => {
+    const repo = await createTempGitRepo("harness display space - ");
+    try {
+      await runInstall({ targetDir: repo, nonInteractive: true, skipGraphify: true });
+      await writeFeatureFile(repo, "ui-brand", "# UI Brand\n\n- [ ] AC-1 [ui]: login renders\n");
+      const repoRoot = await resolveGitRoot(repo);
+      await Bun.write(path.join(repo, "layout3.png"), "fake-png");
+      await Bun.write(path.join(repo, "walkthrough.webm"), "fake-webm");
+
+      const cliPath = path.join(getHarnessToolRoot(), "src", "cli.ts");
+      const runCli = (args: string[]) => {
+        const proc = Bun.spawnSync(["bun", "run", cliPath, ...args], {
+          cwd: repoRoot,
+          stdout: "pipe",
+          stderr: "pipe",
+        });
+        return {
+          exitCode: proc.exitCode,
+          stdout: proc.stdout.toString(),
+          stderr: proc.stderr.toString(),
+        };
+      };
+
+      const cap = runCli([
+        "evidence",
+        "capture",
+        "ui-brand",
+        "AC-1",
+        "--attach",
+        "layout3.png",
+        "--attach",
+        "walkthrough.webm",
+        "--",
+        "echo",
+        "captured",
+      ]);
+      expect(cap.exitCode).toBe(0);
+      expect(cap.stdout).toContain("1. inspect each file with your native image tool:");
+      expect(cap.stdout).toContain("2. embed inline in your reply to the human:");
+      expect(cap.stdout).toContain(
+        formatVisualEvidenceEmbed(repoRoot, "AC-1", ".harness/evidence/ui-brand/layout3.png"),
+      );
+      expect(cap.stdout).toContain(
+        formatVisualEvidenceEmbed(repoRoot, "AC-1", ".harness/evidence/ui-brand/walkthrough.webm"),
+      );
+      expect(cap.stdout).toContain("3. record the receipt: harness evidence display ui-brand AC-1");
+      expect(cap.stdout).toContain("%20-%20");
+
+      // Gate reports undisplayed with ready-to-paste embed
+      const gateBefore = await evaluateEvidenceGate(repoRoot, "ui-brand");
+      expect(gateBefore.ok).toBe(false);
+      expect(gateBefore.rows[0]?.state).toBe("undisplayed");
+      expect(gateBefore.rows[0]?.detail).toContain("![AC-1 — layout3.png](file:///");
+
+      // Display prints embed reminder and JSON includes embeds
+      const disp = runCli(["evidence", "display", "ui-brand", "AC-1"]);
+      expect(disp.exitCode).toBe(0);
+      expect(disp.stdout).toContain(
+        `embed: ${formatVisualEvidenceEmbed(repoRoot, "AC-1", ".harness/evidence/ui-brand/layout3.png")}`,
+      );
+      expect(disp.stdout).toContain(
+        `embed: ${formatVisualEvidenceEmbed(repoRoot, "AC-1", ".harness/evidence/ui-brand/walkthrough.webm")}`,
+      );
+
+      const dispJson = runCli(["evidence", "display", "ui-brand", "AC-1", "--json"]);
+      expect(dispJson.exitCode).toBe(0);
+      const parsed = JSON.parse(dispJson.stdout) as {
+        embeds: string[];
+        entry: { displayedAt: string };
+      };
+      expect(parsed.entry.displayedAt).toBeDefined();
+      expect(parsed.embeds).toHaveLength(2);
+      expect(parsed.embeds[0]).toMatch(/^!\[AC-1 — layout3\.png\]\(file:\/\/\//);
+      expect(parsed.embeds[1]).toMatch(/^\[AC-1 — walkthrough\.webm\]\(file:\/\/\//);
     } finally {
       await rm(repo, { recursive: true, force: true });
     }
