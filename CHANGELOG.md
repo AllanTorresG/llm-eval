@@ -2,6 +2,18 @@
 
 All notable changes to the harness tool. Versions are git-derived (`git describe`); see tags.
 
+## v0.5.0 — 2026-12-10
+
+### Features
+
+- require inline markdown embeds for visual evidence display
+
+### Other
+
+- Merge pull request #6 from deleonn/feat/inline-visual-display
+
+All notable changes to the harness tool. Versions are git-derived (`git describe`); see tags.
+
 ## v0.4.0 — 2026-12-09
 
 ### Features
