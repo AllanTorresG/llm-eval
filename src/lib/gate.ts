@@ -1,7 +1,7 @@
 import path from "node:path";
 import {
   extractAcDeclarations,
-  formatVisualEvidenceEmbed,
+  formatVisualEvidenceEmbeds,
   hasVisualAttachments,
   isVisualEvidencePath,
   readEvidenceManifest,
@@ -107,13 +107,17 @@ export async function evaluateEvidenceGate(
       continue;
     }
     if (hasVisualAttachments(entry) && !entry.displayedAt) {
-      const embeds = entry.attachments
-        .filter((a) => isVisualEvidencePath(a.path))
-        .map((a) => formatVisualEvidenceEmbed(repoRoot, acId, a.path))
-        .join(", ");
+      const embeds = await formatVisualEvidenceEmbeds({
+        repoRoot,
+        acId,
+        slug,
+        artifactPaths: entry.attachments
+          .filter((a) => isVisualEvidencePath(a.path))
+          .map((a) => a.path),
+      });
       push(
         "undisplayed",
-        `visual evidence was never shown inline in the session. Inspect each attachment with your native image tool, embed it inline in your reply (${embeds}), then run \`harness evidence display ${slug} ${acId}\`.`,
+        `visual evidence was never shown inline in the session. Inspect each attachment with your native image tool, then put this on its own line in your reply:\n${embeds.join("\n")}\nThen run \`harness evidence display ${slug} ${acId}\`.`,
       );
       continue;
     }

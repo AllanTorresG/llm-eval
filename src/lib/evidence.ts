@@ -2,27 +2,52 @@ import { copyFile, mkdir, readdir } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { getHeadCommit } from "./git.ts";
+import { isOrcaVisualsEnabled, writeOrcaVisualPage } from "./orca.ts";
 import {
   type AcEvidenceType,
   EVIDENCE_REL_DIR,
   type EvidenceEntry,
   type EvidenceManifest,
+  QA_REL_DIR,
   evidenceManifestRelPath,
   isRecord,
 } from "./types.ts";
 
-/** Normalizes a raw acceptance-criterion id to the canonical `AC-<n>` form. */
-function normalizeAcId(raw: string): string {
-  const acMatch = raw
+/** Normalizes a raw evidence id to `AC-<n>` (acceptance criterion) or `D-<n>` (QA defect). */
+function normalizeEvidenceId(raw: string): string {
+  const match = raw
     .trim()
     .toUpperCase()
-    .match(/^AC-(\d+)$/);
-  if (!acMatch) {
+    .match(/^(AC|D)-(\d+)$/);
+  if (!match) {
     throw new Error(
-      `Invalid acceptance-criterion id "${raw}": expected the form AC-<n> (e.g. AC-2).`,
+      `Invalid evidence id "${raw}": expected AC-<n> (acceptance criterion) or D-<n> (QA defect).`,
     );
   }
-  return `AC-${acMatch[1]}`;
+  return `${match[1]}-${match[2]}`;
+}
+
+/** True when an evidence id refers to a QA defect finding rather than an acceptance criterion. */
+function isDefectId(id: string): boolean {
+  return id.startsWith("D-");
+}
+
+/**
+ * Returns the markdown document that couples an evidence id to documented
+ * behavior: the Feature Map entry for `AC-<n>`, or the QA session doc for `D-<n>`.
+ * Keeps evidence anchored to written scope instead of free-floating captures.
+ */
+async function resolveEvidenceSource(repoRoot: string, slug: string, id: string): Promise<string> {
+  const rel = isDefectId(id) ? `${QA_REL_DIR}/${slug}.md` : `.harness/features/${slug}.md`;
+  const abs = path.join(repoRoot, rel);
+  if (!(await Bun.file(abs).exists())) {
+    throw new Error(
+      isDefectId(id)
+        ? `Missing ${rel} — defect evidence must be coupled to a QA session doc. Run harness-qa to create it first.`
+        : `Missing ${rel} — evidence must be coupled to a Feature Map entry.`,
+    );
+  }
+  return abs;
 }
 
 /** Extensions treated as evidence artifacts when scanning feature files for phantom links. */
@@ -59,6 +84,10 @@ export function isVisualEvidencePath(artifactPath: string): boolean {
  * never break Markdown parsing. Images use `![alt](file://...)`; videos use a
  * clickable `[alt](file://...)` link because Markdown image syntax does not
  * render video containers.
+ *
+ * Markdown is only the fallback: Orca does not render these inline. Prefer
+ * `formatVisualEvidenceEmbeds`, which emits an Orca `::orca-visual` page when the
+ * session supports it.
  */
 export function formatVisualEvidenceEmbed(
   repoRoot: string,
@@ -72,6 +101,63 @@ export function formatVisualEvidenceEmbed(
   const safeName = path.basename(artifactPath).replace(/[[\]]/g, "");
   const label = `${acId} — ${safeName}`;
   return isImageEvidencePath(artifactPath) ? `![${label}](${fileUrl})` : `[${label}](${fileUrl})`;
+}
+
+export interface VisualEvidenceEmbedsOptions {
+  repoRoot: string;
+  /** Acceptance-criterion id, used in captions and the Orca page title. */
+  acId: string;
+  /** Repo-relative or absolute artifact paths (images and/or recordings). */
+  artifactPaths: string[];
+  /** Feature slug, used in the Orca page filename/title. */
+  slug?: string;
+  /** Force legacy Markdown output even inside an Orca session (e.g. tests). */
+  forceMarkdown?: boolean;
+}
+
+/** Resolves a repo-relative or absolute artifact path to an absolute path. */
+function resolveArtifactPath(repoRoot: string, artifactPath: string): string {
+  return path.isAbsolute(artifactPath) ? artifactPath : path.resolve(repoRoot, artifactPath);
+}
+
+/**
+ * Formats ready-to-paste snippets that show visual evidence inline in the
+ * assistant's reply.
+ *
+ * - Inside an Orca chat (`ORCA_CHAT_SCRATCH_DIR` set) with at least one image,
+ *   writes a self-contained HTML page into the scratch dir and returns the
+ *   `::orca-visual{file="..." title="..."}` directive Orca renders inline. This
+ *   is required because Orca does not render Markdown `file://` images.
+ * - Otherwise (other clients, or recordings only) falls back to Markdown
+ *   `![AC-n — file](file:///...)` image embeds and `[AC-n — file](file:///...)`
+ *   links for videos.
+ */
+export async function formatVisualEvidenceEmbeds(
+  options: VisualEvidenceEmbedsOptions,
+): Promise<string[]> {
+  const { repoRoot, acId, artifactPaths, slug } = options;
+  const visuals = artifactPaths.filter((p) => isVisualEvidencePath(p));
+  if (visuals.length === 0) return [];
+
+  if (!options.forceMarkdown && isOrcaVisualsEnabled()) {
+    const images = visuals.filter((p) => isImageEvidencePath(p));
+    const videos = visuals.filter((p) => !isImageEvidencePath(p));
+    if (images.length > 0) {
+      const directive = await writeOrcaVisualPage({
+        title: `${acId} evidence${slug ? ` — ${slug}` : ""}`,
+        slug,
+        acId,
+        images: images.map((p) => ({
+          absPath: resolveArtifactPath(repoRoot, p),
+          caption: `${acId} — ${path.basename(p)}`,
+        })),
+        videos: videos.map((p) => resolveArtifactPath(repoRoot, p)),
+      });
+      if (directive) return [directive];
+    }
+  }
+
+  return visuals.map((p) => formatVisualEvidenceEmbed(repoRoot, acId, p));
 }
 
 /** True when an evidence entry carries at least one visual (image/video) attachment. */
@@ -260,26 +346,25 @@ export async function captureEvidence(
   options: EvidenceCaptureOptions,
 ): Promise<EvidenceCaptureResult> {
   const { repoRoot, slug, command } = options;
-  const acId = normalizeAcId(options.acId);
+  const acId = normalizeEvidenceId(options.acId);
+  const defect = isDefectId(acId);
 
-  const featureAbs = path.join(repoRoot, ".harness", "features", `${slug}.md`);
-  if (!(await Bun.file(featureAbs).exists())) {
-    throw new Error(
-      `Missing .harness/features/${slug}.md — evidence must be coupled to a Feature Map entry.`,
-    );
-  }
+  const sourceAbs = await resolveEvidenceSource(repoRoot, slug, acId);
 
   // Evidence-type coupling: an AC declared [ui] or [both] cannot be proved by an
   // executable-only capture. The declaration lives in the feature file; the capture
   // tool enforces it mechanically instead of trusting the agent's narration.
-  const featureContent = await Bun.file(featureAbs).text();
-  const declaration = extractAcDeclarations(featureContent).find((d) => d.id === acId);
-  const requiresVisual = requiresVisualEvidence(declaration?.evidence ?? null);
+  // QA defects (`D-<n>`) are not acceptance criteria and carry no declared type.
   const visualAttachments = (options.attachments ?? []).filter((a) => isVisualEvidencePath(a));
-  if (requiresVisual && visualAttachments.length === 0) {
-    throw new Error(
-      `${acId} of '${slug}' is declared [${declaration?.evidence}] in the feature file: visual evidence is required. Attach the screenshot/recording the verification produced with --attach <file> (repeatable). Executable-only captures are not proof for UI criteria.`,
-    );
+  if (!defect) {
+    const featureContent = await Bun.file(sourceAbs).text();
+    const declaration = extractAcDeclarations(featureContent).find((d) => d.id === acId);
+    const requiresVisual = requiresVisualEvidence(declaration?.evidence ?? null);
+    if (requiresVisual && visualAttachments.length === 0) {
+      throw new Error(
+        `${acId} of '${slug}' is declared [${declaration?.evidence}] in the feature file: visual evidence is required. Attach the screenshot/recording the verification produced with --attach <file> (repeatable). Executable-only captures are not proof for UI criteria.`,
+      );
+    }
   }
 
   // Fail fast on a missing verification script *before* executing the command, so a
@@ -411,7 +496,7 @@ export interface EvidenceBlockResult {
  */
 export async function blockEvidence(options: EvidenceBlockOptions): Promise<EvidenceBlockResult> {
   const { repoRoot, slug } = options;
-  const acId = normalizeAcId(options.acId);
+  const acId = normalizeEvidenceId(options.acId);
   const reason = options.reason.trim();
   if (reason === "") {
     throw new Error(
@@ -419,12 +504,7 @@ export async function blockEvidence(options: EvidenceBlockOptions): Promise<Evid
     );
   }
 
-  const featureAbs = path.join(repoRoot, ".harness", "features", `${slug}.md`);
-  if (!(await Bun.file(featureAbs).exists())) {
-    throw new Error(
-      `Missing .harness/features/${slug}.md — evidence must be coupled to a Feature Map entry.`,
-    );
-  }
+  await resolveEvidenceSource(repoRoot, slug, acId);
 
   const headCommit = await getHeadCommit(repoRoot);
   const blockedAt = new Date().toISOString();
@@ -488,7 +568,7 @@ export async function markEvidenceDisplayed(options: {
   acId: string;
 }): Promise<EvidenceDisplayResult> {
   const { repoRoot, slug } = options;
-  const acId = normalizeAcId(options.acId);
+  const acId = normalizeEvidenceId(options.acId);
 
   const manifest = await readEvidenceManifest(repoRoot, slug);
   if (!manifest) {

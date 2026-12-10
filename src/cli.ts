@@ -8,7 +8,7 @@ import { runVerify } from "./commands/verify.ts";
 import {
   blockEvidence,
   captureEvidence,
-  formatVisualEvidenceEmbed,
+  formatVisualEvidenceEmbeds,
   hasVisualAttachments,
   isVisualEvidencePath,
   markEvidenceDisplayed,
@@ -166,22 +166,24 @@ Commands:
                    or an explicit block, and visual evidence must have a display
                    receipt. The tracker is out of scope; commenting or moving ticket
                    states is optional and human-decided.
-  evidence capture <slug> <AC-n> [dir] -- <command>
+  evidence capture <slug> <AC-n|D-n> [dir] -- <command>
                    Run <command> and record the outcome as evidence for the
-                   feature's acceptance criterion. Use --attach <file> (repeatable)
-                   to register screenshots/recordings produced by external tools,
-                   and --script <file> to copy the verification script into the
-                   evidence folder so the manifest records what actually ran.
-                   ACs declared [ui]/[both] in the feature file REQUIRE a visual
-                   --attach: executable-only captures are rejected at capture time.
-  evidence block <slug> <AC-n> [dir] --reason "..."
-                   Record that the evidence for an AC cannot be captured (unreachable
+                   feature's acceptance criterion (AC-<n>) or a QA defect (D-<n>,
+                   under harness-qa; requires .harness/qa/<slug>.md). Use --attach
+                   <file> (repeatable) to register screenshots/recordings produced
+                   by external tools, and --script <file> to copy the verification
+                   script into the evidence folder so the manifest records what
+                   actually ran. ACs declared [ui]/[both] in the feature file
+                   REQUIRE a visual --attach: executable-only captures are rejected
+                   at capture time.
+  evidence block <slug> <AC-n|D-n> [dir] --reason "..."
+                   Record that the evidence cannot be captured (unreachable
                    environment, missing credentials, ...). The only legitimate way to
-                   close an AC without proof: explicit, auditable, surfaced by doctor.
-                   Capture real evidence later to replace it.
-  evidence display <slug> <AC-n> [dir]
+                   close a criterion without proof: explicit, auditable, surfaced by
+                   doctor. Capture real evidence later to replace it.
+  evidence display <slug> <AC-n|D-n> [dir]
                    Record a display receipt: the visual evidence (screenshots or
-                   recordings) was inspected with the native image tool AND embedded
+                   recordings) was inspected with the native image tool AND shown
                    inline in the reply for the human. Required for image/video
                    evidence before claiming completion; "harness doctor" fails
                    without it.
@@ -366,9 +368,9 @@ async function main(): Promise<void> {
       }
       if ((sub !== "capture" && sub !== "display" && sub !== "block") || !slug || !acId) {
         console.error("Usage: harness evidence gate <slug> [dir]");
-        console.error("       harness evidence capture <slug> <AC-n> [dir] -- <command>");
-        console.error('       harness evidence block <slug> <AC-n> [dir] --reason "..."');
-        console.error("       harness evidence display <slug> <AC-n> [dir]");
+        console.error("       harness evidence capture <slug> <AC-n|D-n> [dir] -- <command>");
+        console.error('       harness evidence block <slug> <AC-n|D-n> [dir] --reason "..."');
+        console.error("       harness evidence display <slug> <AC-n|D-n> [dir]");
         process.exitCode = 1;
         break;
       }
@@ -413,9 +415,14 @@ async function main(): Promise<void> {
 
       if (sub === "display") {
         const displayed = await markEvidenceDisplayed({ repoRoot, slug, acId });
-        const embeds = displayed.entry.attachments
-          .filter((a) => isVisualEvidencePath(a.path))
-          .map((a) => formatVisualEvidenceEmbed(repoRoot, displayed.entry.acId, a.path));
+        const embeds = await formatVisualEvidenceEmbeds({
+          repoRoot,
+          acId: displayed.entry.acId,
+          slug,
+          artifactPaths: displayed.entry.attachments
+            .filter((a) => isVisualEvidencePath(a.path))
+            .map((a) => a.path),
+        });
         if (args.json) {
           console.log(JSON.stringify({ ...displayed, embeds }, null, 2));
         } else {
@@ -461,6 +468,12 @@ async function main(): Promise<void> {
           const visual = result.entry.attachments
             .filter((a) => isVisualEvidencePath(a.path))
             .map((a) => a.path);
+          const embeds = await formatVisualEvidenceEmbeds({
+            repoRoot,
+            acId: result.entry.acId,
+            slug,
+            artifactPaths: visual,
+          });
           console.log("");
           console.log("⚠  DISPLAY REQUIRED (evidence rule: show, don't file): inspect and show");
           console.log("   visual evidence inline for the human BEFORE claiming completion:");
@@ -468,9 +481,9 @@ async function main(): Promise<void> {
           for (const p of visual) {
             console.log(`         ${p}`);
           }
-          console.log("      2. embed inline in your reply to the human:");
-          for (const p of visual) {
-            console.log(`         ${formatVisualEvidenceEmbed(repoRoot, result.entry.acId, p)}`);
+          console.log("      2. put this on its own line in your reply to the human:");
+          for (const embed of embeds) {
+            console.log(embed.startsWith("::orca-visual") ? embed : `         ${embed}`);
           }
           console.log(
             `      3. record the receipt: harness evidence display ${slug} ${result.entry.acId}`,

@@ -17,7 +17,7 @@ Close the session in an order that keeps "evidence at HEAD" well-defined: **comm
    - Update `.harness/features/<slug>.md` (and `INDEX.md`): changed rules, code anchors, and evidence links — only paths the capture tool wrote or registered. Phantom links fail `harness doctor`; never reference an artifact you have not verified exists.
 
 3. **Capture final evidence at the final HEAD**
-   - Re-capture every entry the gate reports stale; inspect visuals, embed them inline in your reply (`![...](file:///...)`), and record display receipts. The Feature Map and evidence live in git-excluded `.harness/`, so HEAD is now stable — captures made here stay valid through the recap.
+   - Re-capture every entry the gate reports stale; inspect visuals, put the snippet the CLI prints on its own line in your reply (`::orca-visual{file="..."}` in Orca, `![...](file:///...)` elsewhere), and record display receipts. The Feature Map and evidence live in git-excluded `.harness/`, so HEAD is now stable — captures made here stay valid through the recap.
 
 4. **Verify and render the recap**
    - `harness evidence gate <slug>` must pass at the final HEAD.

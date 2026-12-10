@@ -138,6 +138,13 @@ export const FEATURES_INDEX_REL_PATH = ".harness/features/INDEX.md";
 export const EVIDENCE_REL_DIR = ".harness/evidence";
 
 /**
+ * QA / dogfood session docs. Defect evidence ids (`D-<n>`) are coupled to a
+ * session doc at `.harness/qa/<slug>.md`, so exploratory findings live in the
+ * harness instead of scattered tool output.
+ */
+export const QA_REL_DIR = ".harness/qa";
+
+/**
  * Evidence kind an acceptance criterion declares in the feature file:
  * `[exec]` executable proof (test/command output), `[ui]` visual proof
  * (screenshot/recording), `[both]` either kind alone is insufficient.

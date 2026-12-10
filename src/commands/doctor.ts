@@ -432,7 +432,7 @@ export async function runDoctor(
         ? visualEntryCount > 0
           ? `All ${visualEntryCount} visual evidence entr(ies) were rendered inline and receipts recorded.`
           : "No visual evidence captured yet."
-        : `Captured but never shown to the human: ${undisplayed.join("; ")}. Inspect each attachment with your native image tool, embed it inline in your reply (![AC-n — file](file:///...)), then run \`harness evidence display <slug> <AC-n>\`.`,
+        : `Captured but never shown to the human: ${undisplayed.join("; ")}. Inspect each attachment with your native image tool, put the snippet printed by \`harness evidence display <slug> <AC-n>\` on its own line in your reply (Orca renders an inline visual page; other clients get a file:/// embed), then record the receipt.`,
   });
 
   const ok = checks.every((c) => c.status !== "fail");

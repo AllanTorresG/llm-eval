@@ -84,12 +84,16 @@ videos), the agent must do **all three**:
 1. **Inspect each visual attachment** with its harness-native file/image reading tool
    (Claude Code `Read`, pi `read`, opencode `read`, …) so the agent verifies the real
    pixels rather than narrating blind.
-2. **Embed each visual attachment inline in the reply to the human** using the ready-to-paste
-   Markdown printed by `harness evidence capture` / `harness evidence display` —
-   `![AC-<n> — <file>](file:///...)` for images, or `[AC-<n> — <file>](file:///...)` for
-   videos. Always use `file:///` URLs with `%20`-encoded spaces and forward slashes (the CLI
-   formats them with `pathToFileURL`, so Windows drive paths and spaces never break Markdown;
-   terminal harnesses that do not render images still display a clean reference).
+2. **Show each visual attachment inline in the reply to the human** by pasting the
+   ready-to-paste snippet printed by `harness evidence capture` / `harness evidence display`
+   on its own line:
+   - **Orca:** when `ORCA_CHAT_SCRATCH_DIR` is set, the CLI writes a self-contained HTML
+     page into that folder and prints a `::orca-visual{file="..."}` directive. Orca does
+     **not** render Markdown `file://` images, so this directive is the only way to show
+     screenshots inline. Paste it verbatim on its own line.
+   - **Other clients:** the CLI prints `![AC-<n> — <file>](file:///...)` for images, or
+     `[AC-<n> — <file>](file:///...)` for videos, using `file:///` URLs with `%20`-encoded
+     spaces and forward slashes (formatted with `pathToFileURL`).
 3. **Record the receipt** so the manifest knows the human saw it:
 
 ```bash
@@ -102,6 +106,27 @@ shown again. Receipts are only required for entries with image/video attachments
 
 The session closing recap is **rendered from the manifest**, not written from memory:
 list each AC with its test and evidence status exactly as `doctor` reports them.
+
+## QA & Defect Evidence
+
+Exploratory QA, dogfooding, and bug-hunts run under `harness-qa` and use the same
+capture tool with a **defect id** (`D-<n>`) instead of an acceptance criterion. A
+defect is a finding, not an AC: it carries no declared evidence type and never
+gates completion.
+
+```bash
+harness evidence capture qa-2026-12-09 D-1 --script repro.sh --attach bug.png -- ./repro.sh
+harness evidence display qa-2026-12-09 D-1
+```
+
+- Defect evidence is coupled to a QA session doc at `.harness/qa/<slug>.md`, which
+  must exist first; captures land in `.harness/evidence/<slug>/` like any other.
+- `harness evidence gate` ignores `D-<n>` ids (they are not ACs), but `harness doctor`
+  still requires a display receipt for their visual attachments.
+- Every defect must be filed as a tracker issue with a `severity:high|medium|low`
+  label and `status:queued`; the QA recap renders a feature→status coverage matrix.
+- Never leave QA captures in `%TEMP%`/OS temp or in chat only — the runtime tool
+  (e.g. `agent-browser`) is the instrument, not the evidence store.
 
 ## Blocked Evidence Protocol
 
@@ -142,6 +167,6 @@ post a completion/closing comment without human approval.
 2. **UI changes require visual proof:** Use the runtime verification commands or tools configured in `.harness/config.json` to exercise the real flow and save screenshots/videos. ACs covering user-facing behavior must be declared `[ui]` or `[both]`; the capture tool rejects executable-only proof for them.
 3. **API / CLI / library changes require executable proof:** Record passing test runs and representative command/response outputs.
 4. **Link, never bloat:** Reference exact evidence file paths (only paths the capture tool wrote or `--attach` registered) in the corresponding `.harness/features/<slug>.md` entry. Never reference an artifact you have not verified exists. Referencing them in a tracker comment is optional and human-decided.
-5. **Show, don't file:** Visual evidence must be inspected with your native image tool **and** embedded inline in your reply for the human (`![AC-<n> — <file>](file:///...)` for images, link for videos — copy the snippet printed by the CLI) **before** claiming completion, then acknowledged with `harness evidence display <slug> <AC-n>`. `harness doctor` fails on visual evidence without a receipt.
+5. **Show, don't file:** Visual evidence must be inspected with your native image tool **and** shown inline in your reply for the human (paste the snippet the CLI prints on its own line — `::orca-visual{file="..."}` under Orca, `![AC-<n> — <file>](file:///...)` elsewhere; link videos) **before** claiming completion, then acknowledged with `harness evidence display <slug> <AC-n>`. `harness doctor` fails on visual evidence without a receipt.
 6. **Blocked is a state, not an excuse:** If proof cannot be captured, record it with `harness evidence block` and state it explicitly. Never substitute a weaker artifact and present it as proof.
 7. **Stay invisible:** All evidence stays under `.harness/evidence/` (excluded from Git via `info/exclude`).

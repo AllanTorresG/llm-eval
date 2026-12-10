@@ -120,7 +120,8 @@ The lifecycle follows a fixed flow: install once, onboard once, and gate every w
 ```text
 install  →  harness-onboard  →  harness-prework  →  harness-work  →  harness-verify  →  harness-close  →  (optional) harness-audit
                                        ▲
-                                       └── (on-demand) harness-discovery
+                                       ├── (on-demand) harness-discovery
+                                       └── (on-demand) harness-qa  (exploration → defect issues → prework)
 ```
 
 1. **Install** (human, once per repo) — Install the harness invisibly into the target repository with `bun run src/cli.ts install /path/to/target-repo`. This creates `.harness/`, the skill symlinks, and the Git exclusions.
@@ -130,11 +131,12 @@ install  →  harness-onboard  →  harness-prework  →  harness-work  →  har
 5. **`harness-work`** (agent, per task) — In-work build loop for features, bugs, and refactors: read the issue from the configured tracker, cross-reference the Feature Map and Graphify, align on what and how, develop with TDD, and capture interim evidence per AC as it lands. Hands off to `harness-verify`; never claims completion.
 6. **`harness-verify`** (agent, per task) — Mechanical proof loop: run the evidence gate **first**, close every failing row (capture, display, or explicit block), run the deterministic checks, and surface the rendered matrix to the human. The only path to a completion claim.
 7. **`harness-close`** (agent, per task) — Session close: commit code with human approval, update the Feature Map, capture final evidence at the final HEAD, and render the delivery recap from `harness doctor` and the evidence manifest.
-8. **`harness-audit`** (agent, optional) — Post-work session audit. Not part of the normal flow: run **only** when the session surfaced broken rules, hacks, or recurring mistakes, and **only with explicit human approval**. Encode those failures into deterministic lint/type/test checks and remove bad copies from the codebase.
+8. **`harness-qa`** (agent, on-demand) — Exploratory QA, dogfooding, coverage sweeps, and bug-hunts. Drives the configured runtime verification tool (e.g. `agent-browser`) **inside** the harness, captures findings as defect evidence (`D-<n>`) coupled to `.harness/qa/<slug>.md`, shows them inline, files a tracker issue per defect with a severity label, and recaps a feature→status coverage matrix. Never claims completion; hands defects off to `harness-prework`.
+9. **`harness-audit`** (agent, optional) — Post-work session audit. Not part of the normal flow: run **only** when the session surfaced broken rules, hacks, or recurring mistakes, and **only with explicit human approval**. Encode those failures into deterministic lint/type/test checks and remove bad copies from the codebase.
 
 ## Skills
 
-The harness ships seven skills covering the full session lifecycle: one-time onboarding, on-demand feature discovery, a pre-work gate, a three-skill in-work pipeline (**build → prove → close**), and the optional post-work audit. They are installed as real files under `.harness/skills/` and exposed via managed symlinks to both Claude Code (`.claude/skills/`) and Agent Skills spec agents like pi and opencode (`.agents/skills/`):
+The harness ships eight skills covering the full session lifecycle: one-time onboarding, on-demand feature discovery, a pre-work gate, a three-skill in-work pipeline (**build → prove → close**), an exploratory QA/dogfood stage, and the optional post-work audit. They are installed as real files under `.harness/skills/` and exposed via managed symlinks to both Claude Code (`.claude/skills/`) and Agent Skills spec agents like pi and opencode (`.agents/skills/`):
 
 | Skill | Description |
 | --- | --- |
@@ -144,6 +146,7 @@ The harness ships seven skills covering the full session lifecycle: one-time onb
 | `harness-work` | In-work build loop—read the issue from the configured tracker, cross-reference Feature Map and Graphify, align on what and how, develop with TDD, and capture interim `AC-<n>`-coupled evidence via the CLI as it lands. Hands off to `harness-verify`; never claims completion. |
 | `harness-verify` | Mechanical proof loop—run the evidence gate first, close every failing row (capture, display, or explicit block), run the deterministic checks, and surface the rendered matrix. The only path to a completion claim. |
 | `harness-close` | Session close—commit code with human approval, update the Feature Map, capture final evidence at the final HEAD, and render the delivery recap from `harness doctor` and the evidence manifest. |
+| `harness-qa` | Exploratory QA/dogfood/bug-hunt—scope from the Feature Map, drive the configured runtime verification tool (e.g. `agent-browser`) inside the harness, capture defect evidence (`D-<n>`) under `.harness/evidence/`, show it inline, file a tracker issue per defect with a severity label, and recap a coverage matrix. Never claims completion. |
 | `harness-audit` | Optional Post-work session audit—review broken rules or recurring agent mistakes and encode them into deterministic lint/type/test checks while removing bad codebase copies. |
 
 ## Documentation

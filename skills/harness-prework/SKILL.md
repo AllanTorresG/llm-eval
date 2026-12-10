@@ -33,4 +33,5 @@ Run this stage **before** modifying any production or test code. Assumes the har
    - Graphify graph is present and current.
    - Feature Map entry exists and reflects agreed business behavior.
    - Every acceptance criterion (`AC-<n>`) the task touches has its **evidence type declared** in the feature file (`AC-<n> [exec]` / `[ui]` / `[both]`) and its capture path known (how to reach the screen, which command exercises it) — the capture tool and gate enforce the declared type mechanically, so an undeclared or wrong type surfaces as failure, not as a silent downgrade. The evidence plan is agreed with the human **before** writing code, not discovered at the end.
+   - For `[ui]`/`[both]` features, the exact **entry points to visit** and a **coverage checklist** (feature → flow → evidence type) are agreed up front. Exploratory sweeps or bug-hunts belong to `harness-qa` (defects `D-<n>` → tracker issues), never ad-hoc browser use.
    - No harness files appear in `git status`.

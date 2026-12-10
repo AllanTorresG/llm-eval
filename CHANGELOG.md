@@ -2,6 +2,17 @@
 
 All notable changes to the harness tool. Versions are git-derived (`git describe`); see tags.
 
+## Unreleased
+
+### Features
+
+- add `harness-qa` skill: exploratory QA, dogfooding, and bug-hunts run inside the harness (the runtime tool, e.g. `agent-browser`, is an instrument — not a substitute); findings use defect ids (`D-<n>`) coupled to `.harness/qa/<slug>.md`, are captured under `.harness/evidence/`, must be shown inline, and are filed as tracker issues with severity labels
+- `harness evidence capture`/`block` accept `D-<n>` defect ids (QA-session-coupled) in addition to `AC-<n>`
+
+### Fixes
+
+- render evidence screenshots inline in Orca by emitting a `::orca-visual{file="..."}` page into `ORCA_CHAT_SCRATCH_DIR` instead of Markdown `file:///` images (which Orca does not render); Markdown remains the fallback for other clients
+
 ## v0.4.0 — 2026-12-09
 
 ### Features

@@ -10,7 +10,7 @@ import {
 import type { ProjectConfig } from "../../src/lib/types.ts";
 
 describe("generic docs, skills, and AGENTS.md renderer", () => {
-  test("loads all 7 expected workflow skills with valid frontmatter", async () => {
+  test("loads all 8 expected workflow skills with valid frontmatter", async () => {
     const skills = await loadGenericSkills();
     const names = skills.map((s) => s.name).sort();
     expect(names).toEqual([
@@ -19,6 +19,7 @@ describe("generic docs, skills, and AGENTS.md renderer", () => {
       "harness-discovery",
       "harness-onboard",
       "harness-prework",
+      "harness-qa",
       "harness-verify",
       "harness-work",
     ]);
