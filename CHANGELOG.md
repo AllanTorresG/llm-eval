@@ -7,10 +7,12 @@ All notable changes to the harness tool. Versions are git-derived (`git describe
 ### Features
 
 - add `harness-qa` skill: exploratory QA, dogfooding, and bug-hunts run inside the harness (the runtime tool, e.g. `agent-browser`, is an instrument — not a substitute); findings use defect ids (`D-<n>`) coupled to `.harness/qa/<slug>.md`, are captured under `.harness/evidence/`, must be shown inline, and are filed as tracker issues with severity labels
-- `harness evidence capture`/`block` accept `D-<n>` defect ids (QA-session-coupled) in addition to `AC-<n>`
+- `harness evidence capture`/`block` accept QA ids `Q-<n>` (passing coverage proof) and `D-<n>` (defect) in addition to `AC-<n>`; both are coupled to `.harness/qa/<slug>.md`
+- `harness doctor` (`evidence.qa_coverage`) fails when a QA session declares `Q-<n>` checks without captured/displayed evidence, so a clean sweep ("no defects") must still be evidenced and shown inline
 
 ### Fixes
 
+- screenshots attached to any AC (including `[exec]`) are treated as visual evidence and require an inline display receipt; guidance updated so real-UI walkthroughs attach (`--attach`) and show the screenshot, or record a `Q-<n> [ui]` QA check — never cite an unregistered "captura arriba"
 - `harness doctor` fails (`evidence.location`) when feature/QA files reference screenshots from OS temp (`%TEMP%`, `/tmp`, …) instead of `.harness/evidence/`, so evidence cannot silently escape the harness; `scanEvidenceLinks` now also scans `.harness/qa/`
 - render evidence screenshots inline in Orca by emitting a `::orca-visual{file="..."}` page into `ORCA_CHAT_SCRATCH_DIR` instead of Markdown `file:///` images (which Orca does not render); Markdown remains the fallback for other clients
 

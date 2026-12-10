@@ -13,37 +13,47 @@ import {
   isRecord,
 } from "./types.ts";
 
-/** Normalizes a raw evidence id to `AC-<n>` (acceptance criterion) or `D-<n>` (QA defect). */
+/**
+ * Normalizes a raw evidence id to one of:
+ * - `AC-<n>` — acceptance criterion (Feature Map),
+ * - `Q-<n>` — QA check that passed (passing coverage proof),
+ * - `D-<n>` — QA defect finding.
+ */
 function normalizeEvidenceId(raw: string): string {
   const match = raw
     .trim()
     .toUpperCase()
-    .match(/^(AC|D)-(\d+)$/);
+    .match(/^(AC|Q|D)-(\d+)$/);
   if (!match) {
     throw new Error(
-      `Invalid evidence id "${raw}": expected AC-<n> (acceptance criterion) or D-<n> (QA defect).`,
+      `Invalid evidence id "${raw}": expected AC-<n> (acceptance criterion), Q-<n> (QA check), or D-<n> (QA defect).`,
     );
   }
   return `${match[1]}-${match[2]}`;
 }
 
-/** True when an evidence id refers to a QA defect finding rather than an acceptance criterion. */
+/** True when an evidence id belongs to a QA session (`Q-<n>` check or `D-<n>` defect). */
+function isQaEvidenceId(id: string): boolean {
+  return id.startsWith("Q-") || id.startsWith("D-");
+}
+
+/** True when an evidence id refers to a QA defect finding (vs a passing QA check). */
 function isDefectId(id: string): boolean {
   return id.startsWith("D-");
 }
 
 /**
  * Returns the markdown document that couples an evidence id to documented
- * behavior: the Feature Map entry for `AC-<n>`, or the QA session doc for `D-<n>`.
- * Keeps evidence anchored to written scope instead of free-floating captures.
+ * behavior: the Feature Map entry for `AC-<n>`, or the QA session doc for `Q-<n>`/
+ * `D-<n>`. Keeps evidence anchored to written scope instead of free-floating captures.
  */
 async function resolveEvidenceSource(repoRoot: string, slug: string, id: string): Promise<string> {
-  const rel = isDefectId(id) ? `${QA_REL_DIR}/${slug}.md` : `.harness/features/${slug}.md`;
+  const rel = isQaEvidenceId(id) ? `${QA_REL_DIR}/${slug}.md` : `.harness/features/${slug}.md`;
   const abs = path.join(repoRoot, rel);
   if (!(await Bun.file(abs).exists())) {
     throw new Error(
-      isDefectId(id)
-        ? `Missing ${rel} — defect evidence must be coupled to a QA session doc. Run harness-qa to create it first.`
+      isQaEvidenceId(id)
+        ? `Missing ${rel} — QA evidence must be coupled to a QA session doc. Run harness-qa to create it first.`
         : `Missing ${rel} — evidence must be coupled to a Feature Map entry.`,
     );
   }
@@ -197,15 +207,16 @@ export interface AcDeclaration {
 }
 
 /**
- * Parses AC declarations from feature-file markdown. An optional type marker may
- * follow the id (`AC-2 [ui]`, `AC-3 `[exec]``, `AC-4 [both]`, case-insensitive,
- * backticks optional). Duplicate ids collapse to the first declaration that
- * carries a type marker.
+ * Parses `AC-<n>`/`Q-<n>` declarations with optional evidence type markers from
+ * markdown. A marker may follow the id (`[ui]`, `` `[exec]` ``, `[both]`,
+ * case-insensitive, backticks optional). Duplicate ids collapse to the first
+ * declaration that carries a type marker.
  */
-export function extractAcDeclarations(content: string): AcDeclaration[] {
+function extractDeclarations(content: string, prefix: "AC" | "Q"): AcDeclaration[] {
+  const re = new RegExp(`\\b${prefix}-(\\d+)\\b(?:\\s*\`?\\[(exec|ui|both)\`?\`?)?`, "gi");
   const byId = new Map<string, AcDeclaration>();
-  for (const match of content.matchAll(/\bAC-(\d+)\b(?:\s*`?\[(exec|ui|both)\]`?)?/gi)) {
-    const id = `AC-${match[1]}`;
+  for (const match of content.matchAll(re)) {
+    const id = `${prefix}-${match[1]}`;
     const rawType = match[2]?.toLowerCase();
     const evidence: AcEvidenceType | null =
       rawType === "exec" || rawType === "ui" || rawType === "both" ? rawType : null;
@@ -214,7 +225,19 @@ export function extractAcDeclarations(content: string): AcDeclaration[] {
       byId.set(id, { id, evidence });
     }
   }
-  return [...byId.values()].sort((a, b) => Number(a.id.slice(3)) - Number(b.id.slice(3)));
+  return [...byId.values()].sort(
+    (a, b) => Number(a.id.slice(prefix.length + 1)) - Number(b.id.slice(prefix.length + 1)),
+  );
+}
+
+/** Parses AC declarations (`AC-<n> [exec|ui|both]`) from a feature file. */
+export function extractAcDeclarations(content: string): AcDeclaration[] {
+  return extractDeclarations(content, "AC");
+}
+
+/** Parses QA check declarations (`Q-<n> [exec|ui|both]`) from a QA session doc. */
+export function extractQaDeclarations(content: string): AcDeclaration[] {
+  return extractDeclarations(content, "Q");
 }
 
 /** True when the declared evidence type requires a visual (image/video) artifact. */
@@ -238,6 +261,10 @@ export interface EvidenceLinkScan {
   featureAcs: Array<{ file: string; slug: string; acs: AcDeclaration[] }>;
   /** Every feature file scanned (including ones that declare no AC ids). */
   featureFiles: Array<{ file: string; slug: string }>;
+  /** QA check declarations (`Q-<n>`) per QA session doc. */
+  qaChecks: Array<{ file: string; slug: string; acs: AcDeclaration[] }>;
+  /** Every QA session doc scanned (including ones that declare no checks). */
+  qaFiles: Array<{ file: string; slug: string }>;
 }
 
 /**
@@ -255,6 +282,8 @@ export async function scanEvidenceLinks(
   const featureAcIds: EvidenceLinkScan["featureAcIds"] = [];
   const featureAcs: EvidenceLinkScan["featureAcs"] = [];
   const featureFiles: EvidenceLinkScan["featureFiles"] = [];
+  const qaChecks: EvidenceLinkScan["qaChecks"] = [];
+  const qaFiles: EvidenceLinkScan["qaFiles"] = [];
 
   const scanDirs: Array<{ abs: string; rel: string; collectFeatures: boolean }> = [
     { abs: featureDirAbs, rel: ".harness/features", collectFeatures: true },
@@ -279,6 +308,12 @@ export async function scanEvidenceLinks(
             slug,
             acs: extractAcDeclarations(content),
           });
+        }
+      } else {
+        qaFiles.push({ file: fromFile, slug });
+        const qaDecls = extractQaDeclarations(content);
+        if (qaDecls.length > 0) {
+          qaChecks.push({ file: fromFile, slug, acs: qaDecls });
         }
       }
       for (const match of content.matchAll(EVIDENCE_REF_RE)) {
@@ -311,7 +346,16 @@ export async function scanEvidenceLinks(
     if (!exists) missing.push(item);
   }
 
-  return { referenced, missing, external, featureAcIds, featureAcs, featureFiles };
+  return {
+    referenced,
+    missing,
+    external,
+    featureAcIds,
+    featureAcs,
+    featureFiles,
+    qaChecks,
+    qaFiles,
+  };
 }
 
 export async function readEvidenceManifest(
@@ -380,18 +424,21 @@ export async function captureEvidence(
 
   const sourceAbs = await resolveEvidenceSource(repoRoot, slug, acId);
 
-  // Evidence-type coupling: an AC declared [ui] or [both] cannot be proved by an
-  // executable-only capture. The declaration lives in the feature file; the capture
-  // tool enforces it mechanically instead of trusting the agent's narration.
-  // QA defects (`D-<n>`) are not acceptance criteria and carry no declared type.
+  // Evidence-type coupling: a criterion declared [ui] or [both] cannot be proved by
+  // an executable-only capture. The declaration lives in the feature file (AC-<n>) or
+  // QA session doc (Q-<n>); the capture tool enforces it mechanically instead of
+  // trusting the agent's narration. QA defects (`D-<n>`) carry no declared type.
   const visualAttachments = (options.attachments ?? []).filter((a) => isVisualEvidencePath(a));
   if (!defect) {
-    const featureContent = await Bun.file(sourceAbs).text();
-    const declaration = extractAcDeclarations(featureContent).find((d) => d.id === acId);
+    const sourceContent = await Bun.file(sourceAbs).text();
+    const declarations = isQaEvidenceId(acId)
+      ? extractQaDeclarations(sourceContent)
+      : extractAcDeclarations(sourceContent);
+    const declaration = declarations.find((d) => d.id === acId);
     const requiresVisual = requiresVisualEvidence(declaration?.evidence ?? null);
     if (requiresVisual && visualAttachments.length === 0) {
       throw new Error(
-        `${acId} of '${slug}' is declared [${declaration?.evidence}] in the feature file: visual evidence is required. Attach the screenshot/recording the verification produced with --attach <file> (repeatable). Executable-only captures are not proof for UI criteria.`,
+        `${acId} of '${slug}' is declared [${declaration?.evidence}]: visual evidence is required. Attach the screenshot/recording the verification produced with --attach <file> (repeatable). Executable-only captures are not proof for UI checks.`,
       );
     }
   }

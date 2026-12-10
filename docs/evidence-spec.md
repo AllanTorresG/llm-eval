@@ -104,25 +104,44 @@ harness evidence display time-off AC-4
 Re-capturing an AC replaces its entry and clears the receipt, so new screenshots must be
 shown again. Receipts are only required for entries with image/video attachments.
 
+Attachments are **type-independent**: an `[exec]` AC may still carry a supplementary
+screenshot/recording via `--attach`. Once attached, it is visual evidence and `harness
+doctor` fails until it is shown inline and receipted. So when a session exercises the real
+UI while proving an `[exec]` AC, attach the screenshot to that capture (or record a
+`Q-<n> [ui]` QA check) — never reference a capture (e.g. "captura arriba") that did not go
+through the tool.
+
 The session closing recap is **rendered from the manifest**, not written from memory:
 list each AC with its test and evidence status exactly as `doctor` reports them.
 
 ## QA & Defect Evidence
 
 Exploratory QA, dogfooding, and bug-hunts run under `harness-qa` and use the same
-capture tool with a **defect id** (`D-<n>`) instead of an acceptance criterion. A
-defect is a finding, not an AC: it carries no declared evidence type and never
-gates completion.
+capture tool with **QA ids** instead of acceptance criteria:
+
+- `Q-<n>` — a visited flow that **passed** (passing coverage proof). A clean sweep
+  still needs `Q-<n>` evidence: "no defects found" is a result to prove, not a
+  reason to file nothing.
+- `D-<n>` — a **defect** finding. It carries no declared evidence type and never
+  gates completion.
 
 ```bash
+# Passing flow — required even when zero defects are found
+harness evidence capture qa-2026-12-09 Q-1 --script check.sh --attach ok.png -- ./check.sh
+harness evidence display qa-2026-12-09 Q-1
+# Defect
 harness evidence capture qa-2026-12-09 D-1 --script repro.sh --attach bug.png -- ./repro.sh
 harness evidence display qa-2026-12-09 D-1
 ```
 
-- Defect evidence is coupled to a QA session doc at `.harness/qa/<slug>.md`, which
-  must exist first; captures land in `.harness/evidence/<slug>/` like any other.
-- `harness evidence gate` ignores `D-<n>` ids (they are not ACs), but `harness doctor`
-  still requires a display receipt for their visual attachments.
+- QA evidence is coupled to a QA session doc at `.harness/qa/<slug>.md`, which must
+  exist first; captures land in `.harness/evidence/<slug>/` like any other.
+- `Q-<n>` checks may declare `[exec]`/`[ui]`/`[both]`; `[ui]`/`[both]` reject
+  executable-only captures exactly like ACs. `harness doctor` (`evidence.qa_coverage`)
+  **fails** on any declared `Q-<n>` without passing evidence at HEAD or a display
+  receipt for its visuals, and warns on QA docs that declare no `Q-<n>` at all.
+- `harness evidence gate` ignores `Q-<n>`/`D-<n>` ids (they are not ACs), but
+  `harness doctor` still requires a display receipt for their visual attachments.
 - Every defect must be filed as a tracker issue with a `severity:high|medium|low`
   label and `status:queued`; the QA recap renders a feature→status coverage matrix.
 - Never leave QA captures in `%TEMP%`/OS temp or in chat only — the runtime tool

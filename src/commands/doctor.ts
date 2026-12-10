@@ -419,6 +419,65 @@ export async function runDoctor(
     });
   }
 
+  // 8b. QA coverage: a QA session doc declares `Q-<n>` checks; every declared check
+  //     needs passing evidence at HEAD, and visual checks must be displayed. A clean
+  //     sweep is not "nothing to file" — "all OK" is itself evidence that must be
+  //     captured, shown inline, and receipted.
+  {
+    const gaps: string[] = [];
+    for (const session of linkScan.qaChecks) {
+      const manifest = await readEvidenceManifest(repoRoot, session.slug);
+      const entriesByQ = new Map(manifest?.entries.map((e) => [e.acId, e]) ?? []);
+      for (const { id: qId, evidence } of session.acs) {
+        const entry = entriesByQ.get(qId);
+        if (!entry) {
+          gaps.push(`${session.slug}/${qId} has no captured QA evidence`);
+          continue;
+        }
+        if (entry.status !== "blocked" && entry.exitCode !== 0) {
+          gaps.push(`${session.slug}/${qId} evidence exited ${entry.exitCode}`);
+          continue;
+        }
+        if (requiresVisualEvidence(evidence) && !hasVisualAttachments(entry)) {
+          gaps.push(
+            `${session.slug}/${qId} declared [${evidence}] but evidence is executable-only`,
+          );
+          continue;
+        }
+        if (hasVisualAttachments(entry) && !entry.displayedAt) {
+          gaps.push(`${session.slug}/${qId} visual evidence was never shown inline`);
+          continue;
+        }
+        if (headCommit && entry.headCommit && entry.headCommit !== headCommit) {
+          gaps.push(`${session.slug}/${qId} evidence is stale (captured at ${entry.headCommit})`);
+        }
+      }
+    }
+    const qaChecksCount = linkScan.qaChecks.reduce((n, s) => n + s.acs.length, 0);
+    const undeclaredSessions = linkScan.qaFiles.filter(
+      (f) => !linkScan.qaChecks.some((c) => c.file === f.file),
+    );
+    const status: "ok" | "warn" | "fail" =
+      gaps.length > 0 ? "fail" : undeclaredSessions.length > 0 ? (strict ? "fail" : "warn") : "ok";
+    checks.push({
+      id: "evidence.qa_coverage",
+      label: "QA / coverage evidence",
+      status,
+      detail:
+        gaps.length > 0
+          ? `QA checks without valid evidence: ${gaps.join("; ")}. Capture each passing flow with \`harness evidence capture <slug> Q-<n> --attach <shot> -- <command>\`, show visuals inline, and record receipts — "no defects found" is still evidence.`
+          : undeclaredSessions.length > 0
+            ? `QA session doc(s) declare no Q-<n> checks: ${undeclaredSessions
+                .map((f) => f.file)
+                .join(
+                  ", ",
+                )}. Declare a Q-<n> per visited flow (with [exec]/[ui]/[both]) so a clean sweep has auditable evidence.${strict ? " (strict mode: this is a failure)" : ""}`
+            : qaChecksCount === 0
+              ? "No QA sessions documented yet."
+              : `All ${qaChecksCount} declared QA check(s) have passing, displayed evidence at HEAD (${headCommit ?? "unknown"}).`,
+    });
+  }
+
   // 9. Evidence display: visual evidence (screenshots/recordings) must be rendered
   //    inline in the conversation and acknowledged with `harness evidence display`
   //    before claiming completion. Captured-but-never-shown is a hard failure.

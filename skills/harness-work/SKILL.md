@@ -35,6 +35,7 @@ Build the change. This skill ends when the implementation is done and interim ev
      harness evidence capture <slug> AC-<n> -- <command>                                       # [exec]
      harness evidence capture <slug> AC-<n> --script verify.sh --attach shot.png -- ./verify.sh  # [ui]/[both]
      ```
+   - **Attach screenshots even on `[exec]` ACs:** attachments are type-independent. If you exercise the real UI while proving an `[exec]` AC, add `--attach shot.png` to that capture (or record a `Q-<n> [ui]` QA check) so the screenshot enters the manifest and must be shown inline — never write "captura arriba" without a registered artifact.
    - **Show, don't file:** inspect each visual attachment with your native image tool, then put the snippet the CLI prints on its own line in your reply (`::orca-visual{file="..."}` in Orca, `![...](file:///...)` elsewhere), then record the receipt: `harness evidence display <slug> <AC-n>`.
    - Interim captures made before a later commit may go stale by design — `harness-close` re-captures at the final HEAD. Stale ≠ wrong; it means "prove it again at the end".
 

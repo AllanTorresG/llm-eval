@@ -644,6 +644,80 @@ describe("evidence type coupling ([exec]/[ui]/[both])", () => {
     }
   });
 
+  test("QA passing checks (Q-<n>) require captured, displayed evidence even with no defects", async () => {
+    const repo = await createTempGitRepo("harness-qa-checks-");
+    try {
+      await runInstall({ targetDir: repo, nonInteractive: true, skipGraphify: true });
+      const repoRoot = await resolveGitRoot(repo);
+      await Bun.write(
+        path.join(repo, ".harness", "qa", "qa-run.md"),
+        "# QA run\n\n- Q-1 [ui]: board loads\n- Q-2 [exec]: API health\n",
+      );
+      await Bun.write(path.join(repo, "ok.png"), "fake-png");
+
+      // Q-1 is [ui]: executable-only capture is rejected.
+      await expect(
+        captureEvidence({ repoRoot, slug: "qa-run", acId: "Q-1", command: "echo ok" }),
+      ).rejects.toThrow(/visual evidence is required/);
+
+      // Nothing captured yet -> coverage fails (a clean sweep still needs evidence).
+      const missing = await runDoctor(repo);
+      const missingCheck = missing.checks.find((c) => c.id === "evidence.qa_coverage");
+      expect(missingCheck?.status).toBe("fail");
+      expect(missingCheck?.detail).toContain("Q-1");
+
+      await captureEvidence({ repoRoot, slug: "qa-run", acId: "Q-2", command: "echo health" });
+      await captureEvidence({
+        repoRoot,
+        slug: "qa-run",
+        acId: "Q-1",
+        command: "echo ok",
+        attachments: ["ok.png"],
+      });
+
+      // Visual Q evidence must be shown inline (receipt) too.
+      const undisplayed = await runDoctor(repo);
+      const undisplayedCheck = undisplayed.checks.find((c) => c.id === "evidence.qa_coverage");
+      expect(undisplayedCheck?.status).toBe("fail");
+      expect(undisplayedCheck?.detail).toContain("never shown inline");
+
+      await markEvidenceDisplayed({ repoRoot, slug: "qa-run", acId: "Q-1" });
+      const clean = await runDoctor(repo);
+      expect(clean.checks.find((c) => c.id === "evidence.qa_coverage")?.status).toBe("ok");
+    } finally {
+      await rm(repo, { recursive: true, force: true });
+    }
+  });
+
+  test("screenshots attached to an [exec] AC still require an inline display receipt", async () => {
+    const repo = await createTempGitRepo("harness-exec-visual-");
+    try {
+      await runInstall({ targetDir: repo, nonInteractive: true, skipGraphify: true });
+      await writeFeatureFile(repo, "products", "# Products\n\n- [ ] AC-1 [exec]: create product\n");
+      const repoRoot = await resolveGitRoot(repo);
+      await Bun.write(path.join(repo, "shot.png"), "fake-png");
+
+      const captured = await captureEvidence({
+        repoRoot,
+        slug: "products",
+        acId: "AC-1",
+        command: "echo ok",
+        attachments: ["shot.png"],
+      });
+      expect(captured.ok).toBe(true);
+      expect(hasVisualAttachments(captured.entry)).toBe(true);
+
+      const before = await runDoctor(repo);
+      expect(before.checks.find((c) => c.id === "evidence.display")?.status).toBe("fail");
+
+      await markEvidenceDisplayed({ repoRoot, slug: "products", acId: "AC-1" });
+      const after = await runDoctor(repo);
+      expect(after.checks.find((c) => c.id === "evidence.display")?.status).toBe("ok");
+    } finally {
+      await rm(repo, { recursive: true, force: true });
+    }
+  });
+
   test("scanEvidenceLinks flags evidence referenced from OS temp; doctor fails it", async () => {
     const repo = await createTempGitRepo("harness-temp-evidence-");
     try {

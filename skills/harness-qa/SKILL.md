@@ -17,7 +17,7 @@ A browser/automation tool such as `agent-browser` (or Playwright, a browser MCP,
 
 1. **Scope from the Feature Map**
    - Read `.harness/features/INDEX.md` and the relevant `.harness/features/<slug>.md` entries (entry points, rules, declared AC evidence types).
-   - Choose a QA session slug (`qa-<yyyy-mm-dd>` unless the human names it) and create `.harness/qa/<slug>.md` with a **coverage checklist**: one row per feature in scope — `feature · entry point · status (pending/visited/ok/bug)`.
+   - Choose a QA session slug (`qa-<yyyy-mm-dd>` unless the human names it) and create `.harness/qa/<slug>.md` with a **coverage checklist**: one row per visited flow — `Q-<n> [exec|ui|both] · feature · entry point · status (pending/visited/ok/bug)`. Passing flows use `Q-<n>`; each defect gets a `D-<n>`.
    - If a feature in scope is unmapped, map it first via `harness-discovery`; do not test undocumented features from memory.
 
 2. **Prepare disposable data and clean up**
@@ -28,13 +28,18 @@ A browser/automation tool such as `agent-browser` (or Playwright, a browser MCP,
    - Follow the **Runtime Verification** section of `AGENTS.md` / `.harness/config.json` and reach screens via the documented **Entry Points**. Use `agent-browser` only as that instrument.
    - One pass per checklist row; update its status as you go.
 
-4. **Capture each finding as defect evidence**
-   - Defects use `D-<n>` ids (not `AC-<n>`): they are findings, not acceptance criteria. Evidence is coupled to `.harness/qa/<slug>.md`, so it cannot float free.
+4. **Capture evidence for every visited flow — pass or fail**
+   - A clean sweep is **not** "nothing to file": a passing flow is evidenced with a `Q-<n>` check, exactly like a defect is evidenced with `D-<n>`. Never claim a row "ok" from DOM snapshots, `eval` output, or memory alone.
+   - Both QA evidence families are coupled to `.harness/qa/<slug>.md`:
      ```bash
+     # Passing flow (coverage proof) — required even when zero defects were found
+     harness evidence capture qa-2026-12-09 Q-1 --script check.sh --attach ok.png -- ./check.sh
+     # Defect finding
      harness evidence capture qa-2026-12-09 D-1 --script repro.sh --attach bug.png -- ./repro.sh
      ```
-   - **Show, don't file:** inspect each visual with your native image tool, put the snippet the CLI prints on its own line in your reply (`::orca-visual{file="..."}` in Orca, `![...](file:///...)` elsewhere), then record the receipt with `harness evidence display qa-2026-12-09 D-1`. `harness doctor` fails on visual evidence without a receipt.
-   - Record the `D-<n>` id next to the checklist row it belongs to.
+   - Declare the type on the checklist row: `Q-<n> [ui]`/`[both]` captures **reject** executable-only proof (attach a screenshot/recording), just like ACs.
+   - **Show, don't file:** inspect each visual with your native image tool, put the snippet the CLI prints on its own line in your reply (`::orca-visual{file="..."}` in Orca, `![...](file:///...)` elsewhere), then record the receipt with `harness evidence display qa-2026-12-09 Q-1` (or `D-1`). `harness doctor` fails on visual evidence without a receipt, and on any declared `Q-<n>` with no captured evidence.
+   - Record the `Q-<n>`/`D-<n>` id next to the checklist row it belongs to.
 
 5. **File or update a tracker issue per defect**
    - Use the **Issue Tracker Access** section of `AGENTS.md` (MCP, CLI, or HTTP/REST). The tracker is the source of truth for defects — a screenshot in chat is not.
@@ -42,7 +47,7 @@ A browser/automation tool such as `agent-browser` (or Playwright, a browser MCP,
    - If no tracker is configured, state that explicitly to the human instead of posting nowhere.
 
 6. **Recap the coverage matrix — rendered from the session file, not memory**
-   - Present one row per scoped feature: `feature · visited? · outcome · defect D-<n> → issue`. Call out unvisited rows and blocked environments explicitly. Never describe an unvisited flow as "verified".
+   - Present one row per scoped flow: `Q-<n> · flow · visited? · outcome · evidence` and, for defects, `D-<n> → issue`. Call out unvisited rows and blocked environments explicitly. Never describe an unvisited flow as "verified", and never present a passing flow without its `Q-<n>` capture + display receipt.
 
 7. **Hand off**
    - Defects to fix: hand off to `harness-prework` (lock rules + AC types) → `harness-work`. Re-testing a fixed defect can capture new `D-<n>` evidence or the feature's `AC-<n>` in `harness-verify`.
@@ -52,5 +57,6 @@ A browser/automation tool such as `agent-browser` (or Playwright, a browser MCP,
 
 - Exploratory/dogfood/bug-hunt work runs **here**, not as standalone tool calls.
 - Captures go through `harness evidence capture` into `.harness/evidence/<slug>/`; never `%TEMP%` or chat-only.
-- Every defect becomes a tracker issue with a severity label and `status:queued`.
+- **A clean sweep still needs evidence:** every visited flow gets a `Q-<n>` capture (shown inline, receipted). "No defects found" is a result that must be proven, not a reason to file nothing.
+- Every defect (`D-<n>`) becomes a tracker issue with a severity label and `status:queued`.
 - Do not pollute local data or the tracker with duplicates; document seeding/cleanup.

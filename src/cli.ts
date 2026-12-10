@@ -166,22 +166,22 @@ Commands:
                    or an explicit block, and visual evidence must have a display
                    receipt. The tracker is out of scope; commenting or moving ticket
                    states is optional and human-decided.
-  evidence capture <slug> <AC-n|D-n> [dir] -- <command>
+  evidence capture <slug> <AC-n|D-n|Q-n> [dir] -- <command>
                    Run <command> and record the outcome as evidence for the
-                   feature's acceptance criterion (AC-<n>) or a QA defect (D-<n>,
-                   under harness-qa; requires .harness/qa/<slug>.md). Use --attach
-                   <file> (repeatable) to register screenshots/recordings produced
-                   by external tools, and --script <file> to copy the verification
-                   script into the evidence folder so the manifest records what
-                   actually ran. ACs declared [ui]/[both] in the feature file
-                   REQUIRE a visual --attach: executable-only captures are rejected
-                   at capture time.
-  evidence block <slug> <AC-n|D-n> [dir] --reason "..."
+                   feature's acceptance criterion (AC-<n>) or a QA check (Q-<n>,
+                   passing coverage) / QA defect (D-<n>) under harness-qa; QA ids
+                   require .harness/qa/<slug>.md. Use --attach <file> (repeatable)
+                   to register screenshots/recordings produced by external tools,
+                   and --script <file> to copy the verification script into the
+                   evidence folder so the manifest records what actually ran. Qs/ACs
+                   declared [ui]/[both] REQUIRE a visual --attach: executable-only
+                   captures are rejected at capture time.
+  evidence block <slug> <AC-n|D-n|Q-n> [dir] --reason "..."
                    Record that the evidence cannot be captured (unreachable
                    environment, missing credentials, ...). The only legitimate way to
                    close a criterion without proof: explicit, auditable, surfaced by
                    doctor. Capture real evidence later to replace it.
-  evidence display <slug> <AC-n|D-n> [dir]
+  evidence display <slug> <AC-n|D-n|Q-n> [dir]
                    Record a display receipt: the visual evidence (screenshots or
                    recordings) was inspected with the native image tool AND shown
                    inline in the reply for the human. Required for image/video
@@ -368,9 +368,9 @@ async function main(): Promise<void> {
       }
       if ((sub !== "capture" && sub !== "display" && sub !== "block") || !slug || !acId) {
         console.error("Usage: harness evidence gate <slug> [dir]");
-        console.error("       harness evidence capture <slug> <AC-n|D-n> [dir] -- <command>");
-        console.error('       harness evidence block <slug> <AC-n|D-n> [dir] --reason "..."');
-        console.error("       harness evidence display <slug> <AC-n|D-n> [dir]");
+        console.error("       harness evidence capture <slug> <AC-n|D-n|Q-n> [dir] -- <command>");
+        console.error('       harness evidence block <slug> <AC-n|D-n|Q-n> [dir] --reason "..."');
+        console.error("       harness evidence display <slug> <AC-n|D-n|Q-n> [dir]");
         process.exitCode = 1;
         break;
       }
