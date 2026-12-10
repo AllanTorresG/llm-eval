@@ -8,6 +8,7 @@ import { runVerify } from "./commands/verify.ts";
 import {
   blockEvidence,
   captureEvidence,
+  formatVisualEvidenceEmbed,
   hasVisualAttachments,
   isVisualEvidencePath,
   markEvidenceDisplayed,
@@ -180,9 +181,10 @@ Commands:
                    Capture real evidence later to replace it.
   evidence display <slug> <AC-n> [dir]
                    Record a display receipt: the visual evidence (screenshots or
-                   recordings) was rendered inline in the conversation for the
-                   human. Required for image/video evidence before claiming
-                   completion; "harness doctor" fails without it.
+                   recordings) was inspected with the native image tool AND embedded
+                   inline in the reply for the human. Required for image/video
+                   evidence before claiming completion; "harness doctor" fails
+                   without it.
 
 Options:
   -y, --yes             Non-interactive install (accept scanner defaults)
@@ -411,13 +413,19 @@ async function main(): Promise<void> {
 
       if (sub === "display") {
         const displayed = await markEvidenceDisplayed({ repoRoot, slug, acId });
+        const embeds = displayed.entry.attachments
+          .filter((a) => isVisualEvidencePath(a.path))
+          .map((a) => formatVisualEvidenceEmbed(repoRoot, displayed.entry.acId, a.path));
         if (args.json) {
-          console.log(JSON.stringify(displayed, null, 2));
+          console.log(JSON.stringify({ ...displayed, embeds }, null, 2));
         } else {
           console.log(
             `[OK]  Display receipt recorded: ${displayed.entry.acId} of '${slug}' shown at ${displayed.entry.displayedAt}`,
           );
           console.log(`      manifest: ${displayed.manifestPath}`);
+          for (const embed of embeds) {
+            console.log(`      embed: ${embed}`);
+          }
         }
         break;
       }
@@ -454,13 +462,18 @@ async function main(): Promise<void> {
             .filter((a) => isVisualEvidencePath(a.path))
             .map((a) => a.path);
           console.log("");
-          console.log("⚠  DISPLAY REQUIRED (evidence rule: show, don't file): render visual");
-          console.log("   evidence inline for the human BEFORE claiming completion:");
+          console.log("⚠  DISPLAY REQUIRED (evidence rule: show, don't file): inspect and show");
+          console.log("   visual evidence inline for the human BEFORE claiming completion:");
+          console.log("      1. inspect each file with your native image tool:");
           for (const p of visual) {
-            console.log(`      1. read this file with your native image tool: ${p}`);
+            console.log(`         ${p}`);
+          }
+          console.log("      2. embed inline in your reply to the human:");
+          for (const p of visual) {
+            console.log(`         ${formatVisualEvidenceEmbed(repoRoot, result.entry.acId, p)}`);
           }
           console.log(
-            `      2. then record the receipt: harness evidence display ${slug} ${result.entry.acId}`,
+            `      3. record the receipt: harness evidence display ${slug} ${result.entry.acId}`,
           );
           console.log("   `harness doctor` fails on visual evidence without a display receipt.");
         }

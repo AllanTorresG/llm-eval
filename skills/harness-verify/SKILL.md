@@ -15,7 +15,7 @@ Prove the work mechanically. This skill is a loop against the CLI: the gate is t
 2. **Close every failing row**
    - `missing` → capture the evidence (respecting the declared type), or record a genuine environmental gap with `harness evidence block <slug> <AC-n> --reason "..."`.
    - `wrong-type` → re-capture exercising the real flow with the visual attachment (`--script` + `--attach`); executable-only logs never satisfy a `[ui]`/`[both]` criterion.
-   - `undisplayed` → render each attachment inline with your native image tool, then `harness evidence display <slug> <AC-n>`.
+   - `undisplayed` → inspect each attachment with your native image tool, embed it inline in your reply using the `![...](file:///...)` snippet printed by the gate/CLI, then `harness evidence display <slug> <AC-n>`.
    - `failed` / `stale` → fix the underlying problem or re-capture against the current HEAD.
    - Re-run the gate until every row is `captured` or `blocked`. **Never weaken an AC's declared type to make a row pass** — that is a rule violation: surface it to the human.
 

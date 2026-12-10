@@ -35,7 +35,7 @@ Build the change. This skill ends when the implementation is done and interim ev
      harness evidence capture <slug> AC-<n> -- <command>                                       # [exec]
      harness evidence capture <slug> AC-<n> --script verify.sh --attach shot.png -- ./verify.sh  # [ui]/[both]
      ```
-   - **Show, don't file:** render each visual attachment inline with your native image tool, then record the receipt: `harness evidence display <slug> <AC-n>`.
+   - **Show, don't file:** inspect each visual attachment with your native image tool, embed it inline in your reply using the `![...](file:///...)` snippet printed by the CLI, then record the receipt: `harness evidence display <slug> <AC-n>`.
    - Interim captures made before a later commit may go stale by design — `harness-close` re-captures at the final HEAD. Stale ≠ wrong; it means "prove it again at the end".
 
 6. **Hand off**

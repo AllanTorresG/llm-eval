@@ -76,13 +76,21 @@ every visual artifact was **displayed** (see below).
 
 ## Display Receipt (show, don't file)
 
-Capturing an artifact is not proof if the human never sees it. After capturing visual
-evidence (images or videos), the agent must:
+Capturing an artifact is not proof if the human never sees it — and calling a file-reading
+tool alone is not enough in GUI chat clients (e.g. Orca) that collapse tool-call outputs
+into dropdowns outside the assistant's message. After capturing visual evidence (images or
+videos), the agent must do **all three**:
 
-1. **Render each visual attachment inline in the conversation** using its harness-native
-   file/image reading tool (Claude Code `Read`, pi `read`, opencode `read`, …). This works
-   in every supported harness — no per-harness detection needed.
-2. **Record the receipt** so the manifest knows the human saw it:
+1. **Inspect each visual attachment** with its harness-native file/image reading tool
+   (Claude Code `Read`, pi `read`, opencode `read`, …) so the agent verifies the real
+   pixels rather than narrating blind.
+2. **Embed each visual attachment inline in the reply to the human** using the ready-to-paste
+   Markdown printed by `harness evidence capture` / `harness evidence display` —
+   `![AC-<n> — <file>](file:///...)` for images, or `[AC-<n> — <file>](file:///...)` for
+   videos. Always use `file:///` URLs with `%20`-encoded spaces and forward slashes (the CLI
+   formats them with `pathToFileURL`, so Windows drive paths and spaces never break Markdown;
+   terminal harnesses that do not render images still display a clean reference).
+3. **Record the receipt** so the manifest knows the human saw it:
 
 ```bash
 harness evidence display time-off AC-4
@@ -134,6 +142,6 @@ post a completion/closing comment without human approval.
 2. **UI changes require visual proof:** Use the runtime verification commands or tools configured in `.harness/config.json` to exercise the real flow and save screenshots/videos. ACs covering user-facing behavior must be declared `[ui]` or `[both]`; the capture tool rejects executable-only proof for them.
 3. **API / CLI / library changes require executable proof:** Record passing test runs and representative command/response outputs.
 4. **Link, never bloat:** Reference exact evidence file paths (only paths the capture tool wrote or `--attach` registered) in the corresponding `.harness/features/<slug>.md` entry. Never reference an artifact you have not verified exists. Referencing them in a tracker comment is optional and human-decided.
-5. **Show, don't file:** Visual evidence must be rendered inline in the conversation for the human **before** claiming completion, and acknowledged with `harness evidence display <slug> <AC-n>`. `harness doctor` fails on visual evidence without a receipt.
+5. **Show, don't file:** Visual evidence must be inspected with your native image tool **and** embedded inline in your reply for the human (`![AC-<n> — <file>](file:///...)` for images, link for videos — copy the snippet printed by the CLI) **before** claiming completion, then acknowledged with `harness evidence display <slug> <AC-n>`. `harness doctor` fails on visual evidence without a receipt.
 6. **Blocked is a state, not an excuse:** If proof cannot be captured, record it with `harness evidence block` and state it explicitly. Never substitute a weaker artifact and present it as proof.
 7. **Stay invisible:** All evidence stays under `.harness/evidence/` (excluded from Git via `info/exclude`).
