@@ -346,7 +346,6 @@ async function main(): Promise<void> {
           stale: "[FAIL]",
           undisplayed: "[FAIL]",
           "wrong-type": "[FAIL]",
-          "ui-undeclared": "[FAIL]",
         };
         for (const row of gate.rows) {
           const typeTag = row.declaredType ? `[${row.declaredType}]` : "[?]";

@@ -718,7 +718,7 @@ describe("evidence type coupling ([exec]/[ui]/[both])", () => {
     }
   });
 
-  test("UI-facing features without a visual AC fail the gate and surface in doctor", async () => {
+  test("UI-facing features without a visual AC are surfaced by doctor (advisory, gate unaffected)", async () => {
     const repo = await createTempGitRepo("harness-ui-criterion-");
     try {
       await runInstall({ targetDir: repo, nonInteractive: true, skipGraphify: true });
@@ -729,23 +729,24 @@ describe("evidence type coupling ([exec]/[ui]/[both])", () => {
       );
       const repoRoot = await resolveGitRoot(repo);
 
+      // The gate only evaluates declared ACs: a UI-route feature with [exec] ACs
+      // is not blocked (executable-only proof stays valid for those ACs).
       const gate = await evaluateEvidenceGate(repoRoot, "projects");
-      expect(gate.ok).toBe(false);
-      expect(gate.rows.some((r) => r.state === "ui-undeclared")).toBe(true);
+      expect(gate.rows.map((r) => r.acId)).toEqual(["AC-1"]);
 
       const doctor = await runDoctor(repo);
       expect(doctor.checks.find((c) => c.id === "evidence.ui_criteria")?.status).toBe("warn");
       const strictDoctor = await runDoctor(repo, { strict: true });
       expect(strictDoctor.checks.find((c) => c.id === "evidence.ui_criteria")?.status).toBe("fail");
 
-      // Declaring a visual AC clears the UI-declaration gap.
+      // Declaring a visual AC silences the advisory warning.
       await writeFeatureFile(
         repo,
         "projects",
         "# Projects\n\n## Entry Points & Reachability\n- UI: `/projects`.\n\n## Verification Criteria & Evidence\n- [ ] AC-1 [exec]: API creates project\n- [ ] AC-2 [both]: create project in the UI\n",
       );
-      const gateAfter = await evaluateEvidenceGate(repoRoot, "projects");
-      expect(gateAfter.rows.some((r) => r.state === "ui-undeclared")).toBe(false);
+      const doctorAfter = await runDoctor(repo);
+      expect(doctorAfter.checks.find((c) => c.id === "evidence.ui_criteria")?.status).toBe("ok");
     } finally {
       await rm(repo, { recursive: true, force: true });
     }

@@ -1,10 +1,8 @@
 import path from "node:path";
 import {
   extractAcDeclarations,
-  featureHasUiEntryPoint,
   formatVisualEvidenceEmbeds,
   hasVisualAttachments,
-  hasVisualDeclaration,
   isVisualEvidencePath,
   readEvidenceManifest,
   requiresVisualEvidence,
@@ -17,15 +15,7 @@ export interface EvidenceGateRow {
   /** Evidence type declared for this AC in the feature file (null = undeclared). */
   declaredType: AcEvidenceType | null;
   /** "captured" = passing evidence at HEAD; "blocked" = explicit block with reason; anything else fails. */
-  state:
-    | "captured"
-    | "blocked"
-    | "missing"
-    | "failed"
-    | "stale"
-    | "undisplayed"
-    | "wrong-type"
-    | "ui-undeclared";
+  state: "captured" | "blocked" | "missing" | "failed" | "stale" | "undisplayed" | "wrong-type";
   detail: string;
 }
 
@@ -63,8 +53,7 @@ export async function evaluateEvidenceGate(
     );
   }
 
-  const featureContent = await Bun.file(featureAbs).text();
-  const declarations = extractAcDeclarations(featureContent);
+  const declarations = extractAcDeclarations(await Bun.file(featureAbs).text());
   const headCommit = await getHeadCommit(repoRoot);
 
   if (declarations.length === 0) {
@@ -87,20 +76,6 @@ export async function evaluateEvidenceGate(
   const manifest = await readEvidenceManifest(repoRoot, slug);
   const entriesByAc = new Map(manifest?.entries.map((e) => [e.acId, e]) ?? []);
   const rows: EvidenceGateRow[] = [];
-
-  // A feature that documents a UI entry point (`- UI: ...`) but declares only
-  // executable criteria has no home for visual proof: the UI flow can be "tested"
-  // and narrated with zero screenshot. Fail until at least one [ui]/[both] AC
-  // exists — its capture then requires a screenshot and a display receipt.
-  if (featureHasUiEntryPoint(featureContent) && !hasVisualDeclaration(declarations)) {
-    rows.push({
-      acId: "UI",
-      declaredType: null,
-      state: "ui-undeclared",
-      detail:
-        "Feature documents a UI entry point but declares no [ui]/[both] AC, so the real UI flow cannot be evidenced or shown inline. Add a visual criterion (e.g. `AC-<n> [both]: <flow> ...`) and capture it exercising the UI; executable-only ACs never prove the UI.",
-    });
-  }
 
   for (const { id: acId, evidence } of declarations) {
     const push = (state: EvidenceGateRow["state"], detail: string): void => {

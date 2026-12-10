@@ -9,7 +9,7 @@ All notable changes to the harness tool. Versions are git-derived (`git describe
 - add `harness-qa` skill: exploratory QA, dogfooding, and bug-hunts run inside the harness (the runtime tool, e.g. `agent-browser`, is an instrument — not a substitute); findings use defect ids (`D-<n>`) coupled to `.harness/qa/<slug>.md`, are captured under `.harness/evidence/`, must be shown inline, and are filed as tracker issues with severity labels
 - `harness evidence capture`/`block` accept QA ids `Q-<n>` (passing coverage proof) and `D-<n>` (defect) in addition to `AC-<n>`; both are coupled to `.harness/qa/<slug>.md`
 - `harness doctor` (`evidence.qa_coverage`) fails when a QA session declares `Q-<n>` checks without captured/displayed evidence, so a clean sweep ("no defects") must still be evidenced and shown inline
-- `harness evidence gate <feature>` fails a feature that documents a `- UI:` entry point but declares no `[ui]/[both]` AC, and `harness doctor` (`evidence.ui_criteria`) surfaces them in strict mode — a real UI flow always gets a visual criterion (screenshot + display receipt) instead of passing on executable-only proof
+- `harness doctor` (`evidence.ui_criteria`) warns (fail in `--strict`) when a feature documents a `- UI:` entry point but declares no `[ui]/[both]` AC — advisory only; `harness evidence gate` still accepts executable-only ACs
 
 ### Fixes
 

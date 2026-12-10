@@ -260,7 +260,7 @@ export async function runDoctor(
             .map((f) => f.file)
             .join(
               ", ",
-            )}. Add a visual criterion so the real UI flow is captured (screenshot/recording) and shown inline — executable-only ACs never prove the UI. \`harness evidence gate <slug>\` fails these features until fixed.${
+            )}. Consider adding a visual criterion so the real UI flow can be captured (screenshot/recording) and shown inline — executable-only ACs never prove the UI. This is advisory: \`harness evidence gate\` still passes executable-only ACs.${
             strict ? " (strict mode: this is a failure)" : ""
           }`,
   });
