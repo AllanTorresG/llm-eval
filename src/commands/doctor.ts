@@ -255,11 +255,28 @@ export async function runDoctor(
     detail:
       linkScan.missing.length === 0
         ? linkScan.referenced.length > 0
-          ? `All ${linkScan.referenced.length} evidence artifact reference(s) in feature files exist on disk.`
-          : "No evidence artifact references yet in feature files."
+          ? `All ${linkScan.referenced.length} evidence artifact reference(s) in feature/QA files exist on disk.`
+          : "No evidence artifact references yet in feature/QA files."
         : `Phantom evidence — referenced but missing on disk: ${linkScan.missing
             .map((m) => `${m.ref} (in ${m.fromFile})`)
             .join("; ")}. Re-capture with \`harness evidence capture\` or fix the link.`,
+  });
+
+  // Evidence must live inside `.harness/evidence/`. Captures parked in OS temp
+  // (`%TEMP%`, `/tmp`, …) bypass the manifest, are never shown inline, and vanish —
+  // so an agent "intending" to provide proof silently leaves none.
+  checks.push({
+    id: "evidence.location",
+    label: "Evidence location",
+    status: linkScan.external.length === 0 ? "ok" : "fail",
+    detail:
+      linkScan.external.length === 0
+        ? "No evidence artifacts referenced outside .harness/evidence/."
+        : `Evidence referenced from OS temp instead of .harness/evidence/ (never coupled, never shown inline): ${linkScan.external
+            .map((e) => `${e.ref} (in ${e.fromFile})`)
+            .join(
+              "; ",
+            )}. Re-capture through the harness so it lands in .harness/evidence/: \`harness evidence capture <slug> <AC-n|D-n> --attach <file> -- <command>\`, then show it inline and link that path.`,
   });
 
   if (linkScan.featureAcIds.length === 0) {

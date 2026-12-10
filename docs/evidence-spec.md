@@ -126,7 +126,8 @@ harness evidence display qa-2026-12-09 D-1
 - Every defect must be filed as a tracker issue with a `severity:high|medium|low`
   label and `status:queued`; the QA recap renders a feature→status coverage matrix.
 - Never leave QA captures in `%TEMP%`/OS temp or in chat only — the runtime tool
-  (e.g. `agent-browser`) is the instrument, not the evidence store.
+  (e.g. `agent-browser`) is the instrument, not the evidence store. `harness doctor`
+  **fails** (`evidence.location`) when feature/QA files reference OS-temp paths.
 
 ## Blocked Evidence Protocol
 

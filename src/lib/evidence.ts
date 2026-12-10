@@ -59,6 +59,17 @@ const EVIDENCE_REF_RE = new RegExp(
   "gi",
 );
 
+/**
+ * Matches evidence artifacts referenced from an OS temp location (`%TEMP%`,
+ * `$TMPDIR`, `/tmp/`, `\Temp\`) instead of `.harness/evidence/`. Such captures
+ * bypass the manifest, are never shown inline, and vanish with the temp dir —
+ * `harness doctor` fails them and points back to `harness evidence capture`.
+ */
+const TEMP_EVIDENCE_REF_RE = new RegExp(
+  String.raw`(?:%TEMP%|\$TMPDIR|\$env:TEMP|\/tmp\/|\\Temp\\)[^\s"')<>]*?\.` + EVIDENCE_EXT_RE,
+  "gi",
+);
+
 /** Extensions of image artifacts that render inline via Markdown `![alt](url)`. */
 const IMAGE_EVIDENCE_EXT_RE = String.raw`(?:png|jpe?g|webp|gif)`;
 const IMAGE_EVIDENCE_PATH_RE = new RegExp(`\\.${IMAGE_EVIDENCE_EXT_RE}$`, "i");
@@ -212,10 +223,15 @@ export function requiresVisualEvidence(declared: AcEvidenceType | null): boolean
 }
 
 export interface EvidenceLinkScan {
-  /** Repo-relative evidence paths referenced by feature files. */
+  /** Repo-relative evidence paths referenced by feature/QA files. */
   referenced: Array<{ fromFile: string; ref: string }>;
   /** Subset of referenced paths that do not exist on disk (phantom evidence). */
   missing: Array<{ fromFile: string; ref: string }>;
+  /**
+   * Evidence-like artifacts referenced from OS temp (`%TEMP%`, `/tmp/`, …) instead
+   * of `.harness/evidence/`. These bypass the manifest and can never be shown inline.
+   */
+  external: Array<{ fromFile: string; ref: string }>;
   /** Acceptance-criterion ids declared per feature file. */
   featureAcIds: Array<{ file: string; slug: string; acIds: string[] }>;
   /** AC declarations (id + declared evidence type) per feature file. */
@@ -225,40 +241,52 @@ export interface EvidenceLinkScan {
 }
 
 /**
- * Scans feature markdown files for evidence artifact references and verifies each
- * one exists on disk. Catches "phantom evidence": summaries or feature entries that
- * link artifacts the agent never actually produced.
+ * Scans feature and QA markdown files for evidence artifact references, verifies
+ * each exists on disk, and flags references pointing at OS temp. Catches "phantom
+ * evidence" (linked artifacts the agent never produced) and evidence that escaped
+ * the harness into `%TEMP%`/`/tmp` (so it is never coupled or shown inline).
  */
 export async function scanEvidenceLinks(
   repoRoot: string,
   featureDirAbs: string,
 ): Promise<EvidenceLinkScan> {
   const referenced: EvidenceLinkScan["referenced"] = [];
+  const external: EvidenceLinkScan["external"] = [];
   const featureAcIds: EvidenceLinkScan["featureAcIds"] = [];
   const featureAcs: EvidenceLinkScan["featureAcs"] = [];
   const featureFiles: EvidenceLinkScan["featureFiles"] = [];
-  const files = await readdir(featureDirAbs, { withFileTypes: true }).catch(() => []);
-  for (const file of files) {
-    if (!file.isFile() || !file.name.endsWith(".md") || file.name === "INDEX.md") continue;
-    const absPath = path.join(featureDirAbs, file.name);
-    const content = await Bun.file(absPath).text();
-    const slug = file.name.replace(/\.md$/, "");
-    featureFiles.push({ file: `.harness/features/${file.name}`, slug });
-    for (const match of content.matchAll(EVIDENCE_REF_RE)) {
-      referenced.push({ fromFile: `.harness/features/${file.name}`, ref: match[0] });
-    }
-    const acIds = extractAcIds(content);
-    if (acIds.length > 0) {
-      featureAcIds.push({
-        file: `.harness/features/${file.name}`,
-        slug,
-        acIds,
-      });
-      featureAcs.push({
-        file: `.harness/features/${file.name}`,
-        slug,
-        acs: extractAcDeclarations(content),
-      });
+
+  const scanDirs: Array<{ abs: string; rel: string; collectFeatures: boolean }> = [
+    { abs: featureDirAbs, rel: ".harness/features", collectFeatures: true },
+    { abs: path.join(repoRoot, QA_REL_DIR), rel: QA_REL_DIR, collectFeatures: false },
+  ];
+
+  for (const dir of scanDirs) {
+    const files = await readdir(dir.abs, { withFileTypes: true }).catch(() => []);
+    for (const file of files) {
+      if (!file.isFile() || !file.name.endsWith(".md") || file.name === "INDEX.md") continue;
+      const absPath = path.join(dir.abs, file.name);
+      const content = await Bun.file(absPath).text();
+      const slug = file.name.replace(/\.md$/, "");
+      const fromFile = `${dir.rel}/${file.name}`;
+      if (dir.collectFeatures) {
+        featureFiles.push({ file: fromFile, slug });
+        const acIds = extractAcIds(content);
+        if (acIds.length > 0) {
+          featureAcIds.push({ file: fromFile, slug, acIds });
+          featureAcs.push({
+            file: fromFile,
+            slug,
+            acs: extractAcDeclarations(content),
+          });
+        }
+      }
+      for (const match of content.matchAll(EVIDENCE_REF_RE)) {
+        referenced.push({ fromFile, ref: match[0] });
+      }
+      for (const match of content.matchAll(TEMP_EVIDENCE_REF_RE)) {
+        external.push({ fromFile, ref: match[0] });
+      }
     }
   }
 
@@ -268,8 +296,9 @@ export async function scanEvidenceLinks(
     if (item.ref.startsWith(".harness/")) {
       candidates.push(path.join(repoRoot, item.ref));
     } else {
-      // Relative links resolve from the feature file's directory; also try repo root.
-      candidates.push(path.resolve(featureDirAbs, item.ref));
+      // Relative links resolve from the referencing file's directory; also try repo root.
+      const fromDirAbs = path.dirname(path.join(repoRoot, item.fromFile));
+      candidates.push(path.resolve(fromDirAbs, item.ref));
       candidates.push(path.join(repoRoot, ".harness", item.ref.replace(/^(\.\.\/)+/, "")));
     }
     let exists = false;
@@ -282,7 +311,7 @@ export async function scanEvidenceLinks(
     if (!exists) missing.push(item);
   }
 
-  return { referenced, missing, featureAcIds, featureAcs, featureFiles };
+  return { referenced, missing, external, featureAcIds, featureAcs, featureFiles };
 }
 
 export async function readEvidenceManifest(

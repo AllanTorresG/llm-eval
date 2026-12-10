@@ -644,6 +644,29 @@ describe("evidence type coupling ([exec]/[ui]/[both])", () => {
     }
   });
 
+  test("scanEvidenceLinks flags evidence referenced from OS temp; doctor fails it", async () => {
+    const repo = await createTempGitRepo("harness-temp-evidence-");
+    try {
+      await runInstall({ targetDir: repo, nonInteractive: true, skipGraphify: true });
+      await Bun.write(
+        path.join(repo, ".harness", "qa", "qa-sweep.md"),
+        "# QA\n\nEvidencia: %TEMP%\\dogfood\\screenshots\\fix-1.png\n",
+      );
+
+      const scan = await scanEvidenceLinks(repo, path.join(repo, ".harness", "features"));
+      expect(scan.external).toHaveLength(1);
+      expect(scan.external[0]?.ref).toContain("fix-1.png");
+      expect(scan.external[0]?.fromFile).toBe(".harness/qa/qa-sweep.md");
+
+      const doctor = await runDoctor(repo);
+      const location = doctor.checks.find((c) => c.id === "evidence.location");
+      expect(location?.status).toBe("fail");
+      expect(location?.detail).toContain("fix-1.png");
+    } finally {
+      await rm(repo, { recursive: true, force: true });
+    }
+  });
+
   test("formatVisualEvidenceEmbed formats images as ![...](file:///...) and videos as links, encoding spaces", () => {
     expect(isImageEvidencePath(".harness/evidence/ui/shot.png")).toBe(true);
     expect(isImageEvidencePath(".harness/evidence/ui/shot.JPEG")).toBe(true);
