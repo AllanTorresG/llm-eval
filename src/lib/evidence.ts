@@ -245,6 +245,16 @@ export function requiresVisualEvidence(declared: AcEvidenceType | null): boolean
   return declared === "ui" || declared === "both";
 }
 
+/** True when a feature file documents a UI entry point (`- UI: /route`, `- UI: ...`). */
+export function featureHasUiEntryPoint(content: string): boolean {
+  return /^[ \t]*[-*][ \t]*UI[ \t]*:/im.test(content);
+}
+
+/** True when any declared criterion/check requires visual proof. */
+export function hasVisualDeclaration(declarations: AcDeclaration[]): boolean {
+  return declarations.some((d) => d.evidence === "ui" || d.evidence === "both");
+}
+
 export interface EvidenceLinkScan {
   /** Repo-relative evidence paths referenced by feature/QA files. */
   referenced: Array<{ fromFile: string; ref: string }>;
@@ -261,6 +271,13 @@ export interface EvidenceLinkScan {
   featureAcs: Array<{ file: string; slug: string; acs: AcDeclaration[] }>;
   /** Every feature file scanned (including ones that declare no AC ids). */
   featureFiles: Array<{ file: string; slug: string }>;
+  /** UI-entry-point vs visual-criterion coverage per feature file. */
+  featureUi: Array<{
+    file: string;
+    slug: string;
+    hasUiEntryPoint: boolean;
+    hasVisualAc: boolean;
+  }>;
   /** QA check declarations (`Q-<n>`) per QA session doc. */
   qaChecks: Array<{ file: string; slug: string; acs: AcDeclaration[] }>;
   /** Every QA session doc scanned (including ones that declare no checks). */
@@ -282,6 +299,7 @@ export async function scanEvidenceLinks(
   const featureAcIds: EvidenceLinkScan["featureAcIds"] = [];
   const featureAcs: EvidenceLinkScan["featureAcs"] = [];
   const featureFiles: EvidenceLinkScan["featureFiles"] = [];
+  const featureUi: EvidenceLinkScan["featureUi"] = [];
   const qaChecks: EvidenceLinkScan["qaChecks"] = [];
   const qaFiles: EvidenceLinkScan["qaFiles"] = [];
 
@@ -300,13 +318,20 @@ export async function scanEvidenceLinks(
       const fromFile = `${dir.rel}/${file.name}`;
       if (dir.collectFeatures) {
         featureFiles.push({ file: fromFile, slug });
+        const acDecls = extractAcDeclarations(content);
+        featureUi.push({
+          file: fromFile,
+          slug,
+          hasUiEntryPoint: featureHasUiEntryPoint(content),
+          hasVisualAc: hasVisualDeclaration(acDecls),
+        });
         const acIds = extractAcIds(content);
         if (acIds.length > 0) {
           featureAcIds.push({ file: fromFile, slug, acIds });
           featureAcs.push({
             file: fromFile,
             slug,
-            acs: extractAcDeclarations(content),
+            acs: acDecls,
           });
         }
       } else {
@@ -353,6 +378,7 @@ export async function scanEvidenceLinks(
     featureAcIds,
     featureAcs,
     featureFiles,
+    featureUi,
     qaChecks,
     qaFiles,
   };

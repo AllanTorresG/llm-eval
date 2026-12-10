@@ -248,6 +248,23 @@ export async function runDoctor(
           }`,
   });
 
+  const uiMissing = linkScan.featureUi.filter((f) => f.hasUiEntryPoint && !f.hasVisualAc);
+  checks.push({
+    id: "evidence.ui_criteria",
+    label: "UI criteria coverage",
+    status: uiMissing.length === 0 ? "ok" : strict ? "fail" : "warn",
+    detail:
+      uiMissing.length === 0
+        ? "Every UI-facing feature declares at least one [ui]/[both] acceptance criterion."
+        : `UI-facing features declare no [ui]/[both] AC: ${uiMissing
+            .map((f) => f.file)
+            .join(
+              ", ",
+            )}. Add a visual criterion so the real UI flow is captured (screenshot/recording) and shown inline — executable-only ACs never prove the UI. \`harness evidence gate <slug>\` fails these features until fixed.${
+            strict ? " (strict mode: this is a failure)" : ""
+          }`,
+  });
+
   checks.push({
     id: "evidence.links",
     label: "Evidence artifact links",

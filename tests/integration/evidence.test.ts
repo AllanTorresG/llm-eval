@@ -718,6 +718,39 @@ describe("evidence type coupling ([exec]/[ui]/[both])", () => {
     }
   });
 
+  test("UI-facing features without a visual AC fail the gate and surface in doctor", async () => {
+    const repo = await createTempGitRepo("harness-ui-criterion-");
+    try {
+      await runInstall({ targetDir: repo, nonInteractive: true, skipGraphify: true });
+      await writeFeatureFile(
+        repo,
+        "projects",
+        "# Projects\n\n## Entry Points & Reachability\n- UI: `/projects`.\n\n## Verification Criteria & Evidence\n- [ ] AC-1 [exec]: API creates project\n",
+      );
+      const repoRoot = await resolveGitRoot(repo);
+
+      const gate = await evaluateEvidenceGate(repoRoot, "projects");
+      expect(gate.ok).toBe(false);
+      expect(gate.rows.some((r) => r.state === "ui-undeclared")).toBe(true);
+
+      const doctor = await runDoctor(repo);
+      expect(doctor.checks.find((c) => c.id === "evidence.ui_criteria")?.status).toBe("warn");
+      const strictDoctor = await runDoctor(repo, { strict: true });
+      expect(strictDoctor.checks.find((c) => c.id === "evidence.ui_criteria")?.status).toBe("fail");
+
+      // Declaring a visual AC clears the UI-declaration gap.
+      await writeFeatureFile(
+        repo,
+        "projects",
+        "# Projects\n\n## Entry Points & Reachability\n- UI: `/projects`.\n\n## Verification Criteria & Evidence\n- [ ] AC-1 [exec]: API creates project\n- [ ] AC-2 [both]: create project in the UI\n",
+      );
+      const gateAfter = await evaluateEvidenceGate(repoRoot, "projects");
+      expect(gateAfter.rows.some((r) => r.state === "ui-undeclared")).toBe(false);
+    } finally {
+      await rm(repo, { recursive: true, force: true });
+    }
+  });
+
   test("scanEvidenceLinks flags evidence referenced from OS temp; doctor fails it", async () => {
     const repo = await createTempGitRepo("harness-temp-evidence-");
     try {

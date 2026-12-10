@@ -19,6 +19,7 @@ A browser/automation tool such as `agent-browser` (or Playwright, a browser MCP,
    - Read `.harness/features/INDEX.md` and the relevant `.harness/features/<slug>.md` entries (entry points, rules, declared AC evidence types).
    - Choose a QA session slug (`qa-<yyyy-mm-dd>` unless the human names it) and create `.harness/qa/<slug>.md` with a **coverage checklist**: one row per visited flow — `Q-<n> [exec|ui|both] · feature · entry point · status (pending/visited/ok/bug)`. Passing flows use `Q-<n>`; each defect gets a `D-<n>`.
    - If a feature in scope is unmapped, map it first via `harness-discovery`; do not test undocumented features from memory.
+   - If a visited feature has a `- UI:` entry point but only `[exec]` ACs, add a `[ui]/[both]` AC to its feature file (or capture the flow as `Q-<n> [ui]`). `harness evidence gate` fails UI features with no visual criterion, so the UI flow always has a home for a screenshot.
 
 2. **Prepare disposable data and clean up**
    - Work against the local/test `baseUrl` from `verification`; use disposable test data only.
